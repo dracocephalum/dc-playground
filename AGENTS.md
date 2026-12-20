@@ -22,7 +22,7 @@ root**.
 |---|---|
 | `tools/` | internal tooling, never shipped to production |
 | `agentics/` | the toolkit's `rules/`, `templates/` and `scripts/`; replaced whole by a sync, never edited in place |
-| `docs/rules/` | this repository's own rules, once it has any, with their index, `AGENTS.md` |
+| `docs/rules/` | this repository's own rules, with their index, `AGENTS.md` |
 | `.claude/skills/` | Claude Code shims; the toolkit's are replaced whole by a sync |
 
 Build configuration lives **once, at the repository root** — `Directory.Build.props`,
@@ -72,6 +72,7 @@ makes it selectable from a plain-language request.
 | Understanding how the pieces fit, or why the code is shaped the way it is | `DESIGN.md` at the root, once it is written — the seams and the reasons; *Root documents* in [`agentics/rules/layout.md`](agentics/rules/layout.md) |
 | Starting any source-control action, or asked what this repository's settings and defaults are | [`.agentics.yaml`](.agentics.yaml) — the mode the agent works in (`auto`, `local`, `manual`) and every choice made at initialization |
 | Leaving something unfinished, blocked, or undecided — or asked what is still open | [`TODO.md`](TODO.md) — add it there; a remark in a conversation is lost |
+| Writing, running, keeping or retiring a probe, or reading what one found | [`docs/rules/probes.md`](docs/rules/probes.md) — what a probe is for, its folder, the branch that runs it, what it may write, how long it may take |
 
 The documents above are the substance, for every tool. In Claude Code some
 are also invocable through a shim in `.claude/skills/` — `/new`, `/review`,

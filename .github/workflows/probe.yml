@@ -1,0 +1,105 @@
+# Runs one probe on a list of hosted runners and sets what each wrote side
+# by side: docs/rules/probes.md has the conventions.
+#
+# Started by hand, for a probe on any branch; and by a push to a branch
+# named probe/<probe>, which is how a probe is tried before anything is on
+# the default branch. Never on a schedule, and never for longer than the
+# limit the plan enforces.
+name: Probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: The probe, a folder under tools/probes
+        required: true
+        type: string
+      library-ref:
+        description: The commit, branch or tag of the library probed; the probe's own where empty
+        required: false
+        type: string
+      runners:
+        description: The runners, a JSON list; the probe's own where empty
+        required: false
+        type: string
+  push:
+    branches:
+      - 'probe/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      probe: ${{ steps.plan.outputs.probe }}
+      runners: ${{ steps.plan.outputs.runners }}
+      library: ${{ steps.plan.outputs.library }}
+      library-ref: ${{ steps.plan.outputs.library-ref }}
+      timeout: ${{ steps.plan.outputs.timeout }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read the probe's settings
+        id: plan
+        env:
+          ASKED_PROBE: ${{ inputs.probe }}
+          ASKED_REF: ${{ inputs.library-ref }}
+          ASKED_RUNNERS: ${{ inputs.runners }}
+          BRANCH: ${{ github.ref_name }}
+        run: bash tools/probes/plan.sh >> "$GITHUB_OUTPUT"
+
+  run:
+    name: ${{ needs.plan.outputs.probe }} on ${{ matrix.runner }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(needs.plan.outputs.runners) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ fromJSON(needs.plan.outputs.timeout) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: playground
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.library }}
+          ref: ${{ needs.plan.outputs.library-ref }}
+          path: library
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Run the probe
+        shell: bash
+        env:
+          PROBE: ${{ needs.plan.outputs.probe }}
+          RUNNER_LABEL: ${{ matrix.runner }}
+        run: bash playground/tools/probes/run.sh "$PROBE" "$GITHUB_WORKSPACE/library" "result-$RUNNER_LABEL.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: result-${{ matrix.runner }}
+          path: result-${{ matrix.runner }}.txt
+          retention-days: 14
+
+  compare:
+    name: Compare
+    needs: [plan, run]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: results
+          merge-multiple: true
+      - name: Set the runners' results side by side
+        run: bash tools/probes/compare.sh results >> "$GITHUB_STEP_SUMMARY"

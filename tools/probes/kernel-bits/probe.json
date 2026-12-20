@@ -1,0 +1,10 @@
+{
+  "library": "fortrania/dc-fortrania",
+  "library-ref": "main",
+  "assembly": "Dracocephalum.Playground.Probes.KernelBits",
+  "timeout-minutes": 10,
+  "runs": [
+    { "name": "strict" },
+    { "name": "fused", "environment": { "FORTRANIA_EnableFusedArithmetic": "1" } }
+  ]
+}
