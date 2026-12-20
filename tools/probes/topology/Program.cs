@@ -25,6 +25,7 @@ Console.WriteLine($"processor-vectors avx2:{Avx2.IsSupported} fma:{Fma.IsSupport
 var wide = !Avx512F.IsSupported ? "not-had" : Vector512.IsHardwareAccelerated ? "had-and-preferred" : "had-and-not-preferred";
 Console.WriteLine($"wide-vectors {wide}");
 Console.WriteLine($"threads {Environment.ProcessorCount}");
+Console.WriteLine($"page-bytes {Environment.SystemPageSize}");
 if (X86Base.IsSupported)
 {
     WriteProcessorsOwn();
