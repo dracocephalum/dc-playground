@@ -15,11 +15,6 @@ undecided adds it here rather than mentioning it once in a conversation.
       removing both in the change that adds the first helper for probes,
       and the paragraph and the note that name them in
       `tools/probing/README.md`.
-- [ ] **Secret scanning with push protection is not switched on.** The host
-      gives it to a public repository for nothing, and switching it on is
-      the owner's to do. Close by: switching on secret scanning and push
-      protection in the repository's security settings on the host -
-      `agentics/rules/source-control/github.md`, *And once it is public*.
 
 ## Decisions pending
 
@@ -28,7 +23,9 @@ undecided adds it here rather than mentioning it once in a conversation.
       `Apache-2.0` (patent grant, trademark clause, contribution terms -
       the default for anything shared) or `MIT` (shorter; attribution
       only); anything else is the owner's own choice. Either needs the
-      copyright holder named. Close by: adding the verbatim text as
+      copyright holder named. Until then the host reads
+      `license-overrides.json` as a licence file and shows the licence as
+      *Other*. Close by: adding the verbatim text as
       `LICENSE`, and a `NOTICE` beside it for Apache, setting
       `repository.licence` and `repository.copyright-holder` in
       `.agentics.yaml`, and adding a *Licence* section to `README.md` from
