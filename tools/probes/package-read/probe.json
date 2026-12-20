@@ -1,0 +1,9 @@
+{
+  "packages": { "owner": "fortrania", "pattern": "Fortrania.*" },
+  "assembly": "Dracocephalum.Playground.Probes.PackageRead",
+  "runners": ["ubuntu-24.04", "windows-2025", "macos-15"],
+  "timeout-minutes": 10,
+  "runs": [
+    { "name": "read" }
+  ]
+}

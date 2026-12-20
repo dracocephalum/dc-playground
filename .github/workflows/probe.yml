@@ -42,6 +42,7 @@ jobs:
       probe: ${{ steps.plan.outputs.probe }}
       runners: ${{ steps.plan.outputs.runners }}
       library: ${{ steps.plan.outputs.library }}
+      packages: ${{ steps.plan.outputs.packages }}
       library-ref: ${{ steps.plan.outputs.library-ref }}
       timeout: ${{ steps.plan.outputs.timeout }}
     steps:
@@ -69,6 +70,7 @@ jobs:
         with:
           path: playground
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.plan.outputs.library != ''
         with:
           repository: ${{ needs.plan.outputs.library }}
           ref: ${{ needs.plan.outputs.library-ref }}
@@ -76,12 +78,32 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
+      # Two steps that build, and one of them runs: the token that reads
+      # packages is given to a probe that names a registry and to no other,
+      # and to this step alone. docs/rules/probes.md, Everything here is
+      # public.
+      - name: Build the probe
+        if: needs.plan.outputs.packages == ''
+        shell: bash
+        env:
+          PROBE: ${{ needs.plan.outputs.probe }}
+          LIBRARY: ${{ needs.plan.outputs.library != '' && format('{0}/library', github.workspace) || '' }}
+        run: bash playground/tools/probes/build.sh "$PROBE" "$LIBRARY"
+      - name: Build the probe, with packages read from a registry
+        if: needs.plan.outputs.packages != ''
+        shell: bash
+        env:
+          PROBE: ${{ needs.plan.outputs.probe }}
+          LIBRARY: ${{ needs.plan.outputs.library != '' && format('{0}/library', github.workspace) || '' }}
+          GITHUB_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+        run: bash playground/tools/probes/build.sh "$PROBE" "$LIBRARY"
       - name: Run the probe
         shell: bash
         env:
           PROBE: ${{ needs.plan.outputs.probe }}
           RUNNER_LABEL: ${{ matrix.runner }}
-        run: bash playground/tools/probes/run.sh "$PROBE" "$GITHUB_WORKSPACE/library" "result-$RUNNER_LABEL.txt"
+          LIBRARY: ${{ needs.plan.outputs.library != '' && format('{0}/library', github.workspace) || '' }}
+        run: bash playground/tools/probes/run.sh "$PROBE" "result-$RUNNER_LABEL.txt" "$LIBRARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

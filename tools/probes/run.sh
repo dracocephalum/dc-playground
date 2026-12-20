@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Builds one probe against the library checked out beside it and runs it,
-# once for each run its probe.json lists, with that run's environment
-# variables. What it writes goes to the job's log and to a file, which the
-# comparison reads.
+# Runs one probe as build.sh built it, once for each run its probe.json
+# lists, with that run's environment variables. What it writes goes to the
+# job's log and to a file, which the comparison reads.
 #
-#   run.sh <probe> <the library's folder> <the file to write>
+#   run.sh <probe> <the file to write> [<the library's folder>]
 set -euo pipefail
 
 probe=$1
-library=$2
-result=$3
+result=$2
+library=${3:-}
 here=$(cd "$(dirname "$0")" && pwd)
 settings=$here/$probe/probe.json
 
@@ -23,10 +22,8 @@ settings=$here/$probe/probe.json
   esac
   echo "runner ${RUNNER_LABEL:-local}"
   echo "processor ${processor:-unknown}"
-  echo "library $(git -C "$library" rev-parse HEAD)"
+  [ -z "$library" ] || echo "library $(git -C "$library" rev-parse HEAD)"
 } | tee "$result"
-
-dotnet build "$here/$probe" --configuration Release --nologo --verbosity quiet "-p:LibraryRoot=$library" --output "$here/$probe/bin/probe"
 
 count=$(jq '.runs | length' "$settings")
 for ((index = 0; index < count; index++)); do
