@@ -62,7 +62,7 @@ public as the default branch.
 ## Where a probe lives
 
     tools/probes/
-      plan.sh  run.sh  compare.sh    what every probe is run by
+      plan.sh  build.sh  run.sh  compare.sh    what every probe is run by
       <probe>/                       one folder a probe, named in kebab-case
         probe.json                   what a run of it is
         <Prefix>.Probes.<Name>.csproj
@@ -72,24 +72,53 @@ A probe is one console project and has no tests, no solution and no folder
 of its own in a category: it is not a component, and
 [`tools/probes/README.md`](../../tools/probes/README.md) lists those kept. The
 workflow alone builds it, since it needs the library it probes checked out
-beside it. The build is the repository's all the same: the analyzers and
+beside it, or a package read from a registry. The build is the repository's all the same: the analyzers and
 warnings as errors hold for a probe as for anything else.
 
 `probe.json` says what a run is:
 
 | Key | Says | Default |
 |---|---|---|
-| `library` | the public repository probed, as `owner/name` | required |
+| `library` | the public repository probed, as `owner/name`, checked out beside this one | none; a probe has this, or `packages`, or both |
 | `library-ref` | its commit, branch or tag | `main` |
+| `packages` | a registry packages are read from: its `owner`, and the `pattern` of the packages that come from it, `Contoso.*` | none: *Reading a package*, below |
 | `assembly` | the name of the probe's assembly | required |
 | `runners` | the runners, a list of their names | one of each of Linux on x64 and on Arm64, Windows on x64 and on Arm64, macOS on Arm64 |
 | `timeout-minutes` | how long one runner may take | 10 |
 | `runs` | each run of the program: its `name`, and the `environment` variables it is given | required |
 
-The project reaches the library by `$(LibraryRoot)`, which the workflow gives
-the build. A probe uses what the library offers its own callers. One that
+The project reaches a library checked out beside it by `$(LibraryRoot)`, which
+the workflow gives the build. A probe uses what the library offers its own callers. One that
 needs what the library keeps to itself says so in its first lines, with what
 it would take for the library to offer it.
+
+### Reading a package
+
+A probe may be written against a package already built, where that is
+quicker than building the library from its source in every run. Where the
+registry asks a token of whoever reads it, this is the one use of a secret
+a probe has, under *Everything here is public*, above.
+
+- **`packages` in `probe.json` is all it takes**: the registry's `owner` and
+  the `pattern` of its packages. `build.sh` then makes a restore
+  configuration from the repository's `nuget.config` with that registry
+  added, holding the variable's name and never the token, and the workflow
+  gives the token to the step that builds and to no other.
+- **The project names the package with its version**, as
+  `<PackageReference Include="..." VersionOverride="..." />`: versions are
+  central in this repository, and a probe's is its own. The lock file the
+  first build writes beside the project is committed with it.
+- **The secret is `PACKAGES_READ_TOKEN`**, a repository secret: a classic
+  token that can read packages and nothing else, since the registry takes no
+  other kind. A host may refuse a secret a name its own variables begin
+  with, which is why it is not named for the variable the restore reads; the
+  workflow gives it to the build under that variable's name.
+- **Tried, by the probe `package-read`**, on a runner of each of Linux,
+  Windows and macOS: the package was restored and ran on all three; the log
+  shows the token as asterisks where the step's environment is listed; and
+  the program, which asks, found no token in its own environment.
+- **A probe of a public library still builds it from source.** A package is
+  what was published, and a probe usually asks about a commit.
 
 ## What a probe writes
 
