@@ -3,8 +3,10 @@
 # fails where they disagree on what was to be the same.
 #
 # A line a probe writes that begins with "same" is a claim that every
-# runner writes that line: its last word is the value, and what stands
-# before it is what the value is of. Every other line is for reading.
+# runner that writes it writes it alike: its last word is the value, and
+# what stands before it is what the value is of. A runner may make fewer
+# claims than another, an emulated one that takes less; how many made each
+# is said. Every other line is for reading.
 #
 #   compare.sh <the folder of result files>
 set -euo pipefail
@@ -34,18 +36,22 @@ if [ -z "$claims" ]; then
   echo "Nothing: the probe made no such claim."
 else
   agreed=0
+  byAll=0
+  alone=0
   differing=
   while IFS= read -r claim; do
     values=$(grep -h -F "$claim " "${files[@]}" | grep "^same " | sed 's/.* //' | sort -u)
     gave=$(grep -l -F "$claim " "${files[@]}" | wc -l)
-    if [ "$(echo "$values" | wc -l)" -eq 1 ] && [ "$gave" -eq ${#files[@]} ]; then
+    if [ "$(echo "$values" | wc -l)" -eq 1 ]; then
       agreed=$((agreed + 1))
+      [ "$gave" -ne ${#files[@]} ] || byAll=$((byAll + 1))
+      [ "$gave" -ne 1 ] || alone=$((alone + 1))
     else
       differing+="$claim"$'\n'
     fi
   done <<< "$claims"
 
-  echo "$agreed claim(s) agreed on every runner."
+  echo "$agreed claim(s) agreed on every runner that made them: $byAll made by all ${#files[@]} runners, $alone by one alone, which nothing was held against."
   if [ -n "$differing" ]; then
     status=1
     echo

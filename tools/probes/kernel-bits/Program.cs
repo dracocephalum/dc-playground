@@ -21,17 +21,26 @@ unsafe
     // on either side; products read where they lie and packed; sums of
     // several blocks, and of enough of them for their adding to be
     // compensated.
-    int[][] shapes =
+    // An emulated machine takes the first row alone, which reaches every
+    // routine but the packed ones, in a time it can keep to; the rest are
+    // for the machines that are what they are.
+    int[][] everywhere =
     [
-        [3, 3, 3], [8, 8, 8], [1, 1, 100], [64, 1, 64], [1, 40, 50], [5, 7, 20], [20, 20, 20], [64, 56, 64],
-        [40, 1, 520], [130, 131, 140], [100, 17, 600], [48, 40, 2100], [200, 180, 260],
+        [3, 3, 3], [8, 8, 8], [1, 1, 100], [64, 1, 64], [1, 40, 50], [5, 7, 20], [20, 20, 20], [40, 1, 520], [2, 3, 2100],
     ];
+    int[][] onMachinesAsTheyAre =
+    [
+        [64, 56, 64], [130, 131, 140], [100, 17, 600], [48, 40, 2100], [200, 180, 260],
+    ];
+    var isEmulated = Environment.GetEnvironmentVariable("PROBE_EMULATED") == "1";
+    int[][] shapes = isEmulated ? everywhere : [.. everywhere, .. onMachinesAsTheyAre];
     int[] widths = [0, 128, 256, 512];
     FusedArithmeticAccuracy?[] levels = isFused
         ? [FusedArithmeticAccuracy.Normal, FusedArithmeticAccuracy.High, FusedArithmeticAccuracy.Higher, FusedArithmeticAccuracy.Highest]
         : [null];
     using var io = new FortranIO(new FortranIOOptions { DefaultProvider = nameof(DiskFileProvider) }, FortranHeap.Native, [new DiskFileProvider()]);
     using var all = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+    using var taken = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
     var failures = 0;
     foreach (var level in levels)
     {
@@ -57,11 +66,20 @@ unsafe
 
                 Console.WriteLine($"same bits {arithmetic} {level?.ToString() ?? "-"} {type} {string.Join('x', shape)} {first![..16]}");
                 all.AppendData(Convert.FromHexString(first));
+                if (Array.IndexOf(everywhere, shape) >= 0)
+                {
+                    taken.AppendData(Convert.FromHexString(first));
+                }
             }
         }
     }
 
-    Console.WriteLine($"same fingerprint {arithmetic} {Convert.ToHexString(all.GetHashAndReset())}");
+    Console.WriteLine($"same fingerprint {arithmetic} of-the-shapes-taken-everywhere {Convert.ToHexString(taken.GetHashAndReset())}");
+    if (!isEmulated)
+    {
+        Console.WriteLine($"same fingerprint {arithmetic} of-every-shape {Convert.ToHexString(all.GetHashAndReset())}");
+    }
+
     return failures == 0 ? 0 : 1;
 
     // One product, of values that span sixty powers of two and both

@@ -2,7 +2,8 @@
   "library": "fortrania/dc-fortrania",
   "library-ref": "main",
   "assembly": "Dracocephalum.Playground.Probes.KernelBits",
-  "timeout-minutes": 10,
+  "timeout-minutes": 15,
+  "emulated": ["s390x"],
   "runs": [
     { "name": "strict" },
     { "name": "fused", "environment": { "FORTRANIA_EnableFusedArithmetic": "1" } }

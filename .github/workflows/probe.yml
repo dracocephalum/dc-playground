@@ -43,6 +43,7 @@ jobs:
       runners: ${{ steps.plan.outputs.runners }}
       library: ${{ steps.plan.outputs.library }}
       packages: ${{ steps.plan.outputs.packages }}
+      emulated: ${{ steps.plan.outputs.emulated }}
       library-ref: ${{ steps.plan.outputs.library-ref }}
       timeout: ${{ steps.plan.outputs.timeout }}
     steps:
@@ -111,9 +112,95 @@ jobs:
           path: result-${{ matrix.runner }}.txt
           retention-days: 14
 
+  # A machine no runner is, emulated by QEMU in a container on one: built
+  # on the runner and run there. s390x keeps the most significant byte
+  # first. Slow, so a probe takes less there: docs/rules/probes.md.
+  emulated:
+    name: ${{ needs.plan.outputs.probe }} on ${{ matrix.machine }}, emulated
+    needs: plan
+    if: needs.plan.outputs.emulated != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJSON(needs.plan.outputs.emulated) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ fromJSON(needs.plan.outputs.timeout) }}
+    env:
+      # The machine's image, the same release as the runner, and one whose
+      # QEMU has every instruction a program there asks for; both from a
+      # copy of the official images that does not refuse a runner's pulls.
+      IMAGE: public.ecr.aws/ubuntu/ubuntu:24.04
+      QEMU_IMAGE: public.ecr.aws/ubuntu/ubuntu:26.10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: playground
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.plan.outputs.library != ''
+        with:
+          repository: ${{ needs.plan.outputs.library }}
+          ref: ${{ needs.plan.outputs.library-ref }}
+          path: library
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the probe
+        if: needs.plan.outputs.packages == ''
+        env:
+          PROBE: ${{ needs.plan.outputs.probe }}
+          LIBRARY: ${{ needs.plan.outputs.library != '' && format('{0}/library', github.workspace) || '' }}
+        run: bash playground/tools/probes/build.sh "$PROBE" "$LIBRARY"
+      - name: Build the probe, with packages read from a registry
+        if: needs.plan.outputs.packages != ''
+        env:
+          PROBE: ${{ needs.plan.outputs.probe }}
+          LIBRARY: ${{ needs.plan.outputs.library != '' && format('{0}/library', github.workspace) || '' }}
+          GITHUB_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+        run: bash playground/tools/probes/build.sh "$PROBE" "$LIBRARY"
+      # QEMU from a release that has every instruction the machine's .NET
+      # takes, registered with the flag that has the system keep the
+      # emulator open for every container after.
+      - name: Install QEMU
+        env:
+          MACHINE: ${{ matrix.machine }}
+        run: |
+          docker run --rm --privileged -e MACHINE "$QEMU_IMAGE" sh -ec '
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends qemu-user qemu-user-binfmt > /dev/null
+            qemu-$MACHINE --version | head -n 1
+            [ -e /proc/sys/fs/binfmt_misc/register ] || mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc
+            [ ! -e /proc/sys/fs/binfmt_misc/qemu-$MACHINE ] || echo -1 > /proc/sys/fs/binfmt_misc/qemu-$MACHINE
+            conf=$(ls /usr/lib/binfmt.d/qemu-$MACHINE*.conf | head -n 1)
+            line=$(grep -v "^#" "$conf" | grep . | head -n 1)
+            case "${line##*:}" in *F*) ;; *) line="${line}F" ;; esac
+            printf "%s" "$line" > /proc/sys/fs/binfmt_misc/register'
+          grep -q '^flags: .*F' "/proc/sys/fs/binfmt_misc/qemu-$MACHINE"
+      # The workspace at the path it has here, so that the scripts on the
+      # runner and the program in the machine name one file alike.
+      - name: Start the machine, with .NET on it
+        env:
+          MACHINE: ${{ matrix.machine }}
+        run: |
+          docker run -d --name machine --platform "linux/$MACHINE" -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" "$IMAGE" sleep infinity
+          docker exec machine sh -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq dotnet-runtime-10.0 > /dev/null'
+          docker exec machine sh -c 'uname -m; dotnet --list-runtimes'
+      - name: Run the probe on it
+        env:
+          PROBE: ${{ needs.plan.outputs.probe }}
+          RUNNER_LABEL: ${{ matrix.machine }}-emulated
+          CONTAINER: machine
+          LIBRARY: ${{ needs.plan.outputs.library != '' && format('{0}/library', github.workspace) || '' }}
+        run: bash playground/tools/probes/run.sh "$PROBE" "result-$RUNNER_LABEL.txt" "$LIBRARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: result-${{ matrix.machine }}-emulated
+          path: result-${{ matrix.machine }}-emulated.txt
+          retention-days: 14
+
   compare:
     name: Compare
-    needs: [plan, run]
+    needs: [plan, run, emulated]
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -84,6 +84,7 @@ warnings as errors hold for a probe as for anything else.
 | `packages` | a registry packages are read from: its `owner`, and the `pattern` of the packages that come from it, `Contoso.*` | none: *Reading a package*, below |
 | `assembly` | the name of the probe's assembly | required |
 | `runners` | the runners, a list of their names | one of each of Linux on x64 and on Arm64, Windows on x64 and on Arm64, macOS on Arm64 |
+| `emulated` | machines no runner is, each emulated on one: `s390x`, which keeps the most significant byte first | none |
 | `timeout-minutes` | how long one runner may take | 10 |
 | `runs` | each run of the program: its `name`, and the `environment` variables it is given | required |
 
@@ -124,11 +125,13 @@ a probe has, under *Everything here is public*, above.
 
 Lines of text, to standard output.
 
-- **A line that begins with `same` is a claim**: that every runner writes
-  that very line. Its last word is the value, and what stands before it says
-  what the value is of: `same fingerprint strict 3F9A...`. The comparison
-  fails the run where a claim differs between two runners, or a runner made
-  none of it, and shows which.
+- **A line that begins with `same` is a claim**: that every runner that
+  writes it writes that very line. Its last word is the value, and what
+  stands before it says what the value is of: `same fingerprint strict
+  3F9A...`. The comparison fails the run where a claim differs between two
+  runners, and shows which; it says how many claims every runner made, and
+  how many one runner made alone, which nothing was held against. A runner
+  that stops early fails its own job.
 - **Every other line is for reading**: what the runner is, a table of
   ratios, a note.
 - **A probe that finds its own answer wrong exits with a failure**, a value
@@ -137,6 +140,22 @@ Lines of text, to standard output.
   several makes from run to run, so `run.sh` writes the processor at the top
   of every result, and a probe about a processor is run again until the one
   asked about has been met.
+
+### An emulated machine
+
+A probe that lists `emulated` machines is also run on each of them: built on
+a runner, and its program run in a container of that machine under QEMU,
+with the workspace at the path it has on the runner.
+
+- **It is many times slower**, and the limit on a runner's time holds for it
+  as for any. The program is told by `PROBE_EMULATED=1`, and takes less
+  there: the part of its work that still answers the question. What it
+  leaves out it leaves out of its claims too, so that what it does claim is
+  held against every other runner's.
+- **It answers what a machine of that kind computes, and nothing of time.**
+- **The platform there is not the runners'**: on `s390x` it is the build an
+  operating system ships, on another runtime. A difference found there is
+  first asked of that, before it is asked of the probe's subject.
 
 ## Running one
 
