@@ -1,0 +1,149 @@
+# Probes
+
+Applies when writing a probe, running one, keeping or retiring one, or reading
+what one found. It extends [`agentics/rules/layout.md`](../../agentics/rules/layout.md)
+for one folder, `tools/probes/`; where they differ there, this one holds.
+
+## What a probe is for
+
+A probe is a small program that answers one question about how code behaves
+on a machine nobody working here has: another make of processor, another
+architecture, another operating system. Hosted runners are such machines, and
+a public repository may use them freely, which is why this one is public.
+
+- **A probe asks what a runner can answer.** Whether two machines give the
+  same bits. Whether an instruction exists and is fast. What the platform
+  reports of the processor. A ratio of two ways of doing one thing, measured
+  in one process.
+- **It does not ask how long something takes.** A hosted runner is shared and
+  its speed changes from one minute to the next: an absolute time means
+  nothing, and neither does a ratio taken across two runs. Two things are
+  compared by running them in turn, in pairs, in one process, and reporting
+  the ratio of each pair;
+  [`agentics/rules/coding/measuring-speed.md`](../../agentics/rules/coding/measuring-speed.md)
+  has the method.
+- **It is thrown away once it has answered.** What it found is written where
+  it will be read: the design or plan document of the project the question
+  came from. This repository is never the record of a finding.
+- **Most probes are tried once and never kept.** The few that answer a
+  question asked again and again are kept on the default branch, and may be
+  retired from it later, or moved into the project they test as one of its
+  own tests.
+
+## Everything here is public
+
+A branch pushed here can be read by anyone while it exists, and what a run
+writes to its log for as long as the log is kept. A probe branch is as
+public as the default branch.
+
+- **Nothing private goes in**, on any branch: no path, name, address or
+  account of a person or a machine, no credential, nothing of a project or a
+  library that is not public, no text of another party's. The toolkit's
+  [`agentics/rules/security-reminders.md`](../../agentics/rules/security-reminders.md)
+  holds for a probe branch as for any other.
+- **A probe reads no secret, with one exception.** It builds what it probes
+  from public source. The exception is `PACKAGES_READ_TOKEN`, a token that
+  can read packages and do nothing else, for a probe that is quicker written
+  against a package already built than against its source:
+  - it is given to the step that restores packages and to no other, under
+    the name the restore reads,
+    [`agentics/rules/delivery/github.md`](../../agentics/rules/delivery/github.md),
+    *Reading a package*;
+  - the probe's program never sees it, and nothing writes it, or a file that
+    holds it, to a log or a result;
+  - a probe that uses it says so in its first lines, with the package it
+    reads.
+
+  Any other secret is not used until whoever owns the repository has agreed
+  to it.
+- **A probe writes to its log only what it was written to find.** Never the
+  environment, a folder's contents, or what a command printed unread.
+
+## Where a probe lives
+
+    tools/probes/
+      plan.sh  run.sh  compare.sh    what every probe is run by
+      <probe>/                       one folder a probe, named in kebab-case
+        probe.json                   what a run of it is
+        <Prefix>.Probes.<Name>.csproj
+        Program.cs
+
+A probe is one console project and has no tests, no solution and no folder
+of its own in a category: it is not a component, and
+[`tools/probes/README.md`](../../tools/probes/README.md) lists those kept. The
+workflow alone builds it, since it needs the library it probes checked out
+beside it. The build is the repository's all the same: the analyzers and
+warnings as errors hold for a probe as for anything else.
+
+`probe.json` says what a run is:
+
+| Key | Says | Default |
+|---|---|---|
+| `library` | the public repository probed, as `owner/name` | required |
+| `library-ref` | its commit, branch or tag | `main` |
+| `assembly` | the name of the probe's assembly | required |
+| `runners` | the runners, a list of their names | one of each of Linux on x64 and on Arm64, Windows on x64 and on Arm64, macOS on Arm64 |
+| `timeout-minutes` | how long one runner may take | 10 |
+| `runs` | each run of the program: its `name`, and the `environment` variables it is given | required |
+
+The project reaches the library by `$(LibraryRoot)`, which the workflow gives
+the build. A probe uses what the library offers its own callers. One that
+needs what the library keeps to itself says so in its first lines, with what
+it would take for the library to offer it.
+
+## What a probe writes
+
+Lines of text, to standard output.
+
+- **A line that begins with `same` is a claim**: that every runner writes
+  that very line. Its last word is the value, and what stands before it says
+  what the value is of: `same fingerprint strict 3F9A...`. The comparison
+  fails the run where a claim differs between two runners, or a runner made
+  none of it, and shows which.
+- **Every other line is for reading**: what the runner is, a table of
+  ratios, a note.
+- **A probe that finds its own answer wrong exits with a failure**, a value
+  that differs between two ways of working it out on one machine, say.
+- **The runner's name is not the machine.** One name is given processors of
+  several makes from run to run, so `run.sh` writes the processor at the top
+  of every result, and a probe about a processor is run again until the one
+  asked about has been met.
+
+## Running one
+
+Two ways, and no third: a probe is never run on a schedule.
+
+- **By a push to a branch named `probe/<probe>`.** The workflow runs the
+  probe the branch is named for, as that branch has it, workflow and scripts
+  included. This is how a probe is tried: write it on such a branch, push,
+  read the run, push again, and delete the branch when the question is
+  answered. Nothing has to be on the default branch first.
+- **By hand**, for a probe on any branch, the default one among them: the
+  *Probe* workflow, given the probe, and where they are to differ from the
+  probe's own, the library's commit and the runners.
+
+What a run gives is its summary: the runners with their processors, what
+agreed, what did not, and each runner's lines; and the same lines as files
+kept two weeks.
+
+### Long runs
+
+A runner may take 15 minutes and no more; `plan.sh` refuses a probe that asks
+for longer. A question that would take longer is put to whoever owns the
+repository before anything is run, with what it would cost and why a shorter
+probe would not answer it.
+
+## Keeping one, and retiring one
+
+- **A probe is kept only when its question comes back.** Say so to whoever
+  owns the repository; if they agree it becomes a pull request to the default
+  branch, with its row in `tools/probes/README.md`: what it asks, and of
+  which library.
+- **A kept probe is retired by a pull request too**, which removes its folder
+  and its row: when its question is settled, or when it has become a test of
+  the project it probes, which is where a check that must keep passing
+  belongs.
+- **The workflow, its scripts and this rule change by pull request**, like
+  everything on the default branch. A probe branch may change them to try a
+  change, and nothing of that reaches the default branch but by a pull
+  request of its own.

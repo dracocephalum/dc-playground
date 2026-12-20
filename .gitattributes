@@ -121,3 +121,7 @@ licenses/** -text
 .gitattributes export-ignore
 .gitignore     export-ignore
 .gitkeep       export-ignore
+
+# A script is run by bash on every runner, Windows among them, which reads
+# a carriage return as part of a line.
+*.sh text eol=lf
