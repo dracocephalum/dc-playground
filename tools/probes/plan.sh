@@ -32,8 +32,10 @@ runners=${ASKED_RUNNERS:-}
 echo "$runners" | jq -e 'type == "array" and length > 0 and all(.[]; type == "string")' > /dev/null \
   || { echo "The runners are to be a JSON list of names, and are: $runners" >&2; exit 1; }
 
+# A probe has a library checked out beside it, or reads packages, or both.
 library=$(jq -r '.library // empty' "$settings")
-[ -n "$library" ] || { echo "$settings names no library." >&2; exit 1; }
+packages=$(jq -r '.packages.owner // empty' "$settings")
+[ -n "$library$packages" ] || { echo "$settings names no library and no registry of packages: there is nothing to probe." >&2; exit 1; }
 ref=${ASKED_REF:-}
 [ -n "$ref" ] || ref=$(jq -r '.["library-ref"] // "main"' "$settings")
 
@@ -46,5 +48,6 @@ esac
 echo "probe=$probe"
 echo "runners=$(echo "$runners" | jq -c .)"
 echo "library=$library"
+echo "packages=$packages"
 echo "library-ref=$ref"
 echo "timeout=$timeout"
