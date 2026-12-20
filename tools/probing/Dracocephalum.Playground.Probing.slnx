@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Dracocephalum.Playground.Probing/Dracocephalum.Playground.Probing.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/Dracocephalum.Playground.Probing.Tests/Dracocephalum.Playground.Probing.Tests.csproj" />
+  </Folder>
+</Solution>
