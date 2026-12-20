@@ -1,0 +1,9 @@
+{
+  "library": "fortrania/dc-fortrania",
+  "library-ref": "main",
+  "assembly": "Dracocephalum.Playground.Probes.Topology",
+  "timeout-minutes": 10,
+  "runs": [
+    { "name": "topology" }
+  ]
+}
