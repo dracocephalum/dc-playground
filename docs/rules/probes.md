@@ -41,9 +41,21 @@ public as the default branch.
   library that is not public, no text of another party's. The toolkit's
   [`agentics/rules/security-reminders.md`](../../agentics/rules/security-reminders.md)
   holds for a probe branch as for any other.
-- **A probe reads no secret.** It builds what it probes from public source.
-  One that would need a secret is not written until whoever owns the
-  repository has agreed to it.
+- **A probe reads no secret, with one exception.** It builds what it probes
+  from public source. The exception is `PACKAGES_READ_TOKEN`, a token that
+  can read packages and do nothing else, for a probe that is quicker written
+  against a package already built than against its source:
+  - it is given to the step that restores packages and to no other, under
+    the name the restore reads,
+    [`agentics/rules/delivery/github.md`](../../agentics/rules/delivery/github.md),
+    *Reading a package*;
+  - the probe's program never sees it, and nothing writes it, or a file that
+    holds it, to a log or a result;
+  - a probe that uses it says so in its first lines, with the package it
+    reads.
+
+  Any other secret is not used until whoever owns the repository has agreed
+  to it.
 - **A probe writes to its log only what it was written to find.** Never the
   environment, a folder's contents, or what a command printed unread.
 
