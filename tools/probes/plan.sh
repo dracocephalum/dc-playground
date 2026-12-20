@@ -49,5 +49,12 @@ echo "probe=$probe"
 echo "runners=$(echo "$runners" | jq -c .)"
 echo "library=$library"
 echo "packages=$packages"
+
+# The machines no runner is, each emulated on one: none unless the probe
+# lists them.
+emulated=$(jq -c '.emulated // []' "$settings")
+echo "$emulated" | jq -e 'all(.[]; . == "s390x")' > /dev/null \
+  || { echo "The emulated machines are to be of: s390x. They are: $emulated" >&2; exit 1; }
+echo "emulated=$emulated"
 echo "library-ref=$ref"
 echo "timeout=$timeout"
