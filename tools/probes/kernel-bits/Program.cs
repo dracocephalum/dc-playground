@@ -2,7 +2,8 @@
 // worked out: for the arithmetic the process takes, each level of fused
 // arithmetic and each width of vector a context may be held to, a set of
 // shapes that reach every routine of the kernel, each product's bits
-// hashed. Every width is to give one hash on one machine, and every
+// hashed; and the same of matrices whose rows lie apart, as a section
+// with a step has them. Every width is to give one hash on one machine, and every
 // machine the same fingerprint.
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
@@ -20,21 +21,26 @@ unsafe
     // Rows, columns, products summed: the smallest; one element; a vector
     // on either side; products read where they lie and packed; sums of
     // several blocks, and of enough of them for their adding to be
-    // compensated.
+    // compensated; and rows that fill no vector, or a narrower one.
     // An emulated machine takes the first row alone, which reaches every
     // routine but the packed ones, in a time it can keep to; the rest are
     // for the machines that are what they are.
     int[][] everywhere =
     [
-        [3, 3, 3], [8, 8, 8], [1, 1, 100], [64, 1, 64], [1, 40, 50], [5, 7, 20], [20, 20, 20], [40, 1, 520], [2, 3, 2100],
+        [3, 3, 3], [8, 8, 8], [1, 1, 100], [64, 1, 64], [1, 40, 50], [5, 7, 20], [20, 20, 20], [40, 1, 520], [2, 3, 2100], [7, 5, 300], [4, 8, 300],
     ];
     int[][] onMachinesAsTheyAre =
     [
-        [64, 56, 64], [130, 131, 140], [100, 17, 600], [48, 40, 2100], [200, 180, 260],
+        [64, 56, 64], [130, 131, 140], [100, 17, 600], [48, 40, 2100], [200, 180, 260], [199, 190, 200],
     ];
     var isEmulated = Environment.GetEnvironmentVariable("PROBE_EMULATED") == "1";
     int[][] shapes = isEmulated ? everywhere : [.. everywhere, .. onMachinesAsTheyAre];
     int[] widths = [0, 128, 256, 512];
+
+    // How far apart the rows of the first matrix lie, and of the
+    // second: together; then apart, forwards and backwards. An emulated
+    // machine takes one pair that has both.
+    int[][] steps = isEmulated ? [[1, 1], [-1, 2]] : [[1, 1], [2, 1], [1, 3], [-1, 2]];
     FusedArithmeticAccuracy?[] levels = isFused
         ? [FusedArithmeticAccuracy.Normal, FusedArithmeticAccuracy.High, FusedArithmeticAccuracy.Higher, FusedArithmeticAccuracy.Highest]
         : [null];
@@ -48,27 +54,31 @@ unsafe
         {
             foreach (var type in new[] { "double", "single" })
             {
-                string? first = null;
-                foreach (var width in widths)
+                foreach (var step in steps)
                 {
-                    var options = new FortranContextOptions();
-                    options.Kernel.MaxVectorBitWidth = width;
-                    options.Kernel.FusedArithmeticAccuracy = level;
-                    using var context = new FortranContext(options, FortranClock.System, FortranHeap.Native, io);
-                    var hash = type == "double" ? Multiply<double>(context, shape) : Multiply<float>(context, shape);
-                    first ??= hash;
-                    if (hash != first)
+                    var what = $"{arithmetic} {level?.ToString() ?? "-"} {type} {string.Join('x', shape)}{(step[0] == 1 && step[1] == 1 ? string.Empty : $" apart {step[0]} {step[1]}")}";
+                    string? first = null;
+                    foreach (var width in widths)
                     {
-                        failures++;
-                        Console.WriteLine($"DIFFERS {arithmetic} {level?.ToString() ?? "-"} {type} {string.Join('x', shape)} at {width} bits: {hash[..16]} against {first[..16]}");
+                        var options = new FortranContextOptions();
+                        options.Kernel.MaxVectorBitWidth = width;
+                        options.Kernel.FusedArithmeticAccuracy = level;
+                        using var context = new FortranContext(options, FortranClock.System, FortranHeap.Native, io);
+                        var hash = type == "double" ? Multiply<double>(context, shape, step[0], step[1]) : Multiply<float>(context, shape, step[0], step[1]);
+                        first ??= hash;
+                        if (hash != first)
+                        {
+                            failures++;
+                            Console.WriteLine($"DIFFERS {what} at {width} bits: {hash[..16]} against {first[..16]}");
+                        }
                     }
-                }
 
-                Console.WriteLine($"same bits {arithmetic} {level?.ToString() ?? "-"} {type} {string.Join('x', shape)} {first![..16]}");
-                all.AppendData(Convert.FromHexString(first));
-                if (Array.IndexOf(everywhere, shape) >= 0)
-                {
-                    taken.AppendData(Convert.FromHexString(first));
+                    Console.WriteLine($"same bits {what} {first![..16]}");
+                    all.AppendData(Convert.FromHexString(first));
+                    if (Array.IndexOf(everywhere, shape) >= 0 && step is [1, 1] or [-1, 2])
+                    {
+                        taken.AppendData(Convert.FromHexString(first));
+                    }
                 }
             }
         }
@@ -84,8 +94,10 @@ unsafe
 
     // One product, of values that span sixty powers of two and both
     // signs, so that a sum taken in another order comes to other bits;
-    // its bits hashed in one byte order whatever the machine's.
-    static string Multiply<T>(FortranContext context, int[] shape)
+    // its bits hashed in one byte order whatever the machine's. Where a
+    // step is not one the rows of that matrix lie so far apart, backwards
+    // where it is below zero, with what is no number between them.
+    static string Multiply<T>(FortranContext context, int[] shape, int leftStep, int rightStep)
         where T : unmanaged, System.Numerics.IBinaryFloatingPointIeee754<T>
     {
         int rows = shape[0], columns = shape[1], shared = shape[2];
@@ -103,9 +115,43 @@ unsafe
             right[index] = Next<T>(ref state);
         }
 
-        fixed (T* l = left, r = right, p = product)
+        if (leftStep == 1 && rightStep == 1)
         {
-            context.MultiplyMatrices(l, rows, r, shared, p, rows, columns, shared);
+            fixed (T* l = left, r = right, p = product)
+            {
+                context.MultiplyMatrices(l, rows, r, shared, p, rows, columns, shared);
+            }
+        }
+        else
+        {
+            var leftGap = Math.Abs(leftStep);
+            var rightGap = Math.Abs(rightStep);
+            var leftApart = new T[rows * leftGap * shared];
+            var rightApart = new T[shared * rightGap * columns];
+            Array.Fill(leftApart, T.NaN);
+            Array.Fill(rightApart, T.NaN);
+            for (var column = 0; column < shared; column++)
+            {
+                for (var row = 0; row < rows; row++)
+                {
+                    leftApart[((leftStep > 0 ? row : rows - 1 - row) * leftGap) + (column * rows * leftGap)] = left[row + (column * rows)];
+                }
+            }
+
+            for (var column = 0; column < columns; column++)
+            {
+                for (var row = 0; row < shared; row++)
+                {
+                    rightApart[((rightStep > 0 ? row : shared - 1 - row) * rightGap) + (column * shared * rightGap)] = right[row + (column * shared)];
+                }
+            }
+
+            fixed (T* l = leftApart, r = rightApart, p = product)
+            {
+                var firstOfLeft = leftStep > 0 ? l : l + ((rows - 1) * leftGap);
+                var firstOfRight = rightStep > 0 ? r : r + ((shared - 1) * rightGap);
+                context.MultiplyMatrices(firstOfLeft, leftStep, (long)rows * leftGap, firstOfRight, rightStep, (long)shared * rightGap, p, rows, columns, shared);
+            }
         }
 
         Span<byte> bytes = stackalloc byte[8];
