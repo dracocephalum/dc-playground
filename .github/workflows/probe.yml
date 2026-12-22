@@ -22,6 +22,11 @@ on:
         description: The runners, a JSON list; the probe's own where empty
         required: false
         type: string
+      optional-runners:
+        description: Take the runners a run does not wait for unless asked too, macOS unless the probe says other
+        required: false
+        type: boolean
+        default: false
   push:
     branches:
       - 'probe/**'
@@ -54,6 +59,7 @@ jobs:
           ASKED_PROBE: ${{ inputs.probe }}
           ASKED_REF: ${{ inputs.library-ref }}
           ASKED_RUNNERS: ${{ inputs.runners }}
+          ASKED_OPTIONAL: ${{ inputs.optional-runners }}
           BRANCH: ${{ github.ref_name }}
         run: bash tools/probes/plan.sh >> "$GITHUB_OUTPUT"
 
