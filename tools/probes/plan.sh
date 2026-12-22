@@ -28,9 +28,19 @@ settings=tools/probes/$probe/probe.json
 [ -f "$settings" ] || { echo "There is no probe '$probe': $settings is not there." >&2; exit 1; }
 
 runners=${ASKED_RUNNERS:-}
-[ -n "$runners" ] || runners=$(jq -c '.runners // ["ubuntu-24.04", "ubuntu-24.04-arm", "windows-2025", "windows-11-arm", "macos-15"]' "$settings")
+[ -n "$runners" ] || runners=$(jq -c '.runners // ["ubuntu-24.04", "ubuntu-24.04-arm", "windows-2025", "windows-11-arm"]' "$settings")
 echo "$runners" | jq -e 'type == "array" and length > 0 and all(.[]; type == "string")' > /dev/null \
   || { echo "The runners are to be a JSON list of names, and are: $runners" >&2; exit 1; }
+
+# The runners a run takes only where it is asked to: those whose queue a
+# run would wait out, and be read no sooner than the queue allows, since
+# the lines of every runner are given when the last has ended.
+if [ "${ASKED_OPTIONAL:-}" = "true" ]; then
+  optional=$(jq -c '.["optional-runners"] // ["macos-15"]' "$settings")
+  echo "$optional" | jq -e 'type == "array" and all(.[]; type == "string")' > /dev/null \
+    || { echo "The optional runners are to be a JSON list of names, and are: $optional" >&2; exit 1; }
+  runners=$(jq -c -n --argjson asked "$runners" --argjson optional "$optional" '$asked + ($optional - $asked)')
+fi
 
 # A probe has a library checked out beside it, or reads packages, or both.
 library=$(jq -r '.library // empty' "$settings")

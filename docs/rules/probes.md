@@ -83,7 +83,8 @@ warnings as errors hold for a probe as for anything else.
 | `library-ref` | its commit, branch or tag | `main` |
 | `packages` | a registry packages are read from: its `owner`, and the `pattern` of the packages that come from it, `Contoso.*` | none: *Reading a package*, below |
 | `assembly` | the name of the probe's assembly | required |
-| `runners` | the runners, a list of their names | one of each of Linux on x64 and on Arm64, Windows on x64 and on Arm64, macOS on Arm64 |
+| `runners` | the runners, a list of their names | one of each of Linux on x64 and on Arm64, Windows on x64 and on Arm64 |
+| `optional-runners` | the runners a run takes only where it is asked to, by the workflow's `optional-runners` | macOS on Arm64 |
 | `emulated` | machines no runner is, each emulated on one: `s390x`, which keeps the most significant byte first | none |
 | `timeout-minutes` | how long one runner may take | 10 |
 | `runs` | each run of the program: its `name`, and the `environment` variables it is given | required |
@@ -172,6 +173,15 @@ Two ways, and no third: a probe is never run on a schedule.
 - **By hand**, for a probe on any branch, the default one among them: the
   *Probe* workflow, given the probe, and where they are to differ from the
   probe's own, the library's commit and the runners.
+- **A runner whose queue is long is taken only where it is asked for.**
+  A run gives every runner's lines when its last runner has ended, so one
+  runner waiting for a machine keeps back what the others found; and one
+  that never gets a machine is cancelled at the limit and leaves the run
+  failed, though nothing that ran did. Such runners are a probe's
+  `optional-runners`, macOS unless it says other: a run started by hand
+  with the workflow's `optional-runners` takes them too, and a run
+  started by a push never does. Whether macOS is still such a runner is
+  to be looked at again from time to time.
 
 What a run gives is its summary: the runners with their processors, what
 agreed, what did not, and each runner's lines; and the same lines as files
