@@ -165,7 +165,10 @@ Two ways, and no third: a probe is never run on a schedule.
   probe the branch is named for, as that branch has it, workflow and scripts
   included. This is how a probe is tried: write it on such a branch, push,
   read the run, push again, and delete the branch when the question is
-  answered. Nothing has to be on the default branch first.
+  answered. Nothing has to be on the default branch first. A change to a
+  probe that exists goes on `probe/<probe>/<what changes>`, which runs the
+  same probe; a branch under `probe/` named for no probe starts a run that
+  fails at its plan.
 - **By hand**, for a probe on any branch, the default one among them: the
   *Probe* workflow, given the probe, and where they are to differ from the
   probe's own, the library's commit and the runners.
