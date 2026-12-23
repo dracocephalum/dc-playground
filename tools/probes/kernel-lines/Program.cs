@@ -17,7 +17,9 @@ using Fortrania.Runtime;
 
 unsafe
 {
-    var isFused = Environment.GetEnvironmentVariable("FORTRANIA_EnableFusedArithmetic") is "1" or "true";
+    // The level is the process's, which each run names: the plain loop's
+    // is strict arithmetic, and any above it fused.
+    var isFused = !string.Equals(Environment.GetEnvironmentVariable("FORTRANIA_KernelArithmeticAccuracy"), "Basic", StringComparison.OrdinalIgnoreCase);
     var arithmetic = isFused ? "fused" : "strict";
     Console.WriteLine($"machine {RuntimeInformation.ProcessArchitecture} {(BitConverter.IsLittleEndian ? "little-endian" : "big-endian")}");
     Console.WriteLine($"vectors 128:{Vector128.IsHardwareAccelerated} 256:{Vector256.IsHardwareAccelerated} 512:{Vector512.IsHardwareAccelerated} runtime {RuntimeInformation.FrameworkDescription}");

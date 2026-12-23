@@ -4,7 +4,7 @@
   "assembly": "Dracocephalum.Playground.Probes.KernelLines",
   "timeout-minutes": 10,
   "runs": [
-    { "name": "strict" },
-    { "name": "fused", "environment": { "FORTRANIA_EnableFusedArithmetic": "1", "FORTRANIA_FusedArithmeticAccuracy": "Normal" } }
+    { "name": "strict", "environment": { "FORTRANIA_KernelArithmeticAccuracy": "Basic" } },
+    { "name": "fused", "environment": { "FORTRANIA_KernelArithmeticAccuracy": "Medium" } }
   ]
 }
