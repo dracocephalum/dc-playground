@@ -13,7 +13,10 @@ using Fortrania.Runtime;
 
 unsafe
 {
-    var isFused = Environment.GetEnvironmentVariable("FORTRANIA_EnableFusedArithmetic") is "1" or "true";
+    // Which of the two arithmetics this run takes: the plain loop's, the
+    // kernel's first level, or the levels above it, each of which is
+    // fused. The run says, since a context here names its level itself.
+    var isFused = Environment.GetEnvironmentVariable("PROBE_ARITHMETIC") == "fused";
     var arithmetic = isFused ? "fused" : "strict";
     Console.WriteLine($"machine {RuntimeInformation.ProcessArchitecture} {RuntimeInformation.OSDescription.Trim()} {(BitConverter.IsLittleEndian ? "little-endian" : "big-endian")}");
     Console.WriteLine($"vectors 128:{Vector128.IsHardwareAccelerated} 256:{Vector256.IsHardwareAccelerated} 512:{Vector512.IsHardwareAccelerated} runtime {RuntimeInformation.FrameworkDescription}");
@@ -41,9 +44,9 @@ unsafe
     // second: together; then apart, forwards and backwards. An emulated
     // machine takes one pair that has both.
     int[][] steps = isEmulated ? [[1, 1], [-1, 2]] : [[1, 1], [2, 1], [1, 3], [-1, 2]];
-    FusedArithmeticAccuracy?[] levels = isFused
-        ? [FusedArithmeticAccuracy.Normal, FusedArithmeticAccuracy.High, FusedArithmeticAccuracy.Higher, FusedArithmeticAccuracy.Highest]
-        : [null];
+    ArithmeticAccuracy[] levels = isFused
+        ? [ArithmeticAccuracy.Medium, ArithmeticAccuracy.High, ArithmeticAccuracy.Higher, ArithmeticAccuracy.Highest]
+        : [ArithmeticAccuracy.Basic];
     using var io = new FortranIO(new FortranIOOptions { DefaultProvider = nameof(DiskFileProvider) }, FortranHeap.Native, [new DiskFileProvider()]);
     using var all = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
     using var taken = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -56,13 +59,13 @@ unsafe
             {
                 foreach (var step in steps)
                 {
-                    var what = $"{arithmetic} {level?.ToString() ?? "-"} {type} {string.Join('x', shape)}{(step[0] == 1 && step[1] == 1 ? string.Empty : $" apart {step[0]} {step[1]}")}";
+                    var what = $"{arithmetic} {(isFused ? level.ToString() : "-")} {type} {string.Join('x', shape)}{(step[0] == 1 && step[1] == 1 ? string.Empty : $" apart {step[0]} {step[1]}")}";
                     string? first = null;
                     foreach (var width in widths)
                     {
                         var options = new FortranContextOptions();
                         options.Kernel.MaxVectorBitWidth = width;
-                        options.Kernel.FusedArithmeticAccuracy = level;
+                        options.Kernel.ArithmeticAccuracy = level;
                         using var context = new FortranContext(options, FortranClock.System, FortranHeap.Native, io);
                         var hash = type == "double" ? Multiply<double>(context, shape, step[0], step[1]) : Multiply<float>(context, shape, step[0], step[1]);
                         first ??= hash;

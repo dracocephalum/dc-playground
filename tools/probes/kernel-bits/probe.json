@@ -6,6 +6,6 @@
   "emulated": ["s390x"],
   "runs": [
     { "name": "strict" },
-    { "name": "fused", "environment": { "FORTRANIA_EnableFusedArithmetic": "1" } }
+    { "name": "fused", "environment": { "PROBE_ARITHMETIC": "fused" } }
   ]
 }
