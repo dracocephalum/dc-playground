@@ -13,13 +13,13 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
-using Fortrania.Runtime;
+using Dracocephalum.Numerics;
 
 unsafe
 {
-    // The level is the process's, which each run names: the plain loop's
-    // is strict arithmetic, and any above it fused.
-    var isFused = !string.Equals(Environment.GetEnvironmentVariable("FORTRANIA_KernelArithmeticAccuracy"), "Basic", StringComparison.OrdinalIgnoreCase);
+    // The level is the run's to name: the plain loop's is strict
+    // arithmetic, and the first above it fused.
+    var isFused = Environment.GetEnvironmentVariable("PROBE_ARITHMETIC") == "fused";
     var arithmetic = isFused ? "fused" : "strict";
     Console.WriteLine($"machine {RuntimeInformation.ProcessArchitecture} {(BitConverter.IsLittleEndian ? "little-endian" : "big-endian")}");
     Console.WriteLine($"vectors 128:{Vector128.IsHardwareAccelerated} 256:{Vector256.IsHardwareAccelerated} 512:{Vector512.IsHardwareAccelerated} runtime {RuntimeInformation.FrameworkDescription}");
@@ -31,17 +31,16 @@ unsafe
     [
         [50, 50, 50], [73, 80, 80], [79, 80, 80], [100, 60, 100], [100, 100, 100], [127, 64, 100], [100, 128, 100], [150, 150, 150], [80, 80, 80],
     ];
-    using var io = new FortranIO(new FortranIOOptions { DefaultProvider = nameof(DiskFileProvider) }, FortranHeap.Native, [new DiskFileProvider()]);
-    using var context = new FortranContext(new FortranContextOptions(), FortranClock.System, FortranHeap.Native, io);
+    var kernel = new Kernel(new KernelOptions(isFused ? ArithmeticAccuracy.Medium : ArithmeticAccuracy.Basic));
     foreach (var shape in shapes)
     {
-        Console.WriteLine($"lines {arithmetic} double {string.Join('x', shape)} on-lines-over-as-it-lies {Measure<double>(context, shape):F2}");
-        Console.WriteLine($"lines {arithmetic} single {string.Join('x', shape)} on-lines-over-as-it-lies {Measure<float>(context, shape):F2}");
+        Console.WriteLine($"lines {arithmetic} double {string.Join('x', shape)} on-lines-over-as-it-lies {Measure<double>(kernel, shape):F2}");
+        Console.WriteLine($"lines {arithmetic} single {string.Join('x', shape)} on-lines-over-as-it-lies {Measure<float>(kernel, shape):F2}");
     }
 
     return 0;
 
-    static double Measure<T>(FortranContext context, int[] shape)
+    static double Measure<T>(Kernel kernel, int[] shape)
         where T : unmanaged, INumber<T>
     {
         const int Rounds = 9;
@@ -71,14 +70,17 @@ unsafe
             right[index] = T.CreateChecked(random.NextDouble() - 0.5);
         }
 
+        // One plan and its workspace for the shape, as a caller keeps them.
+        var plan = kernel.PlanMultiplyMatrices<T>(rows, columns, shared);
+        var workspace = plan.WorkspaceBytes > 0 ? (byte*)NativeMemory.AlignedAlloc((nuint)plan.WorkspaceBytes, LineBytes) : null;
         var repetitions = (int)Math.Max(1, 3e6 / ((double)rows * columns * shared));
         var ratios = new double[Rounds];
         for (var round = -1; round < Rounds; round++)
         {
             // The order turns with the round, and the first round warms both.
             var first = round % 2 == 0;
-            var one = Time(context, first ? asItLies : aligned, first ? rows : onLines, right, product, rows, columns, shared, repetitions);
-            var other = Time(context, first ? aligned : asItLies, first ? onLines : rows, right, product, rows, columns, shared, repetitions);
+            var one = Time(plan, workspace, first ? asItLies : aligned, first ? rows : onLines, right, product, rows, columns, shared, repetitions);
+            var other = Time(plan, workspace, first ? aligned : asItLies, first ? onLines : rows, right, product, rows, columns, shared, repetitions);
             if (round >= 0)
             {
                 ratios[round] = first ? other / one : one / other;
@@ -89,17 +91,18 @@ unsafe
         NativeMemory.AlignedFree(aligned);
         NativeMemory.AlignedFree(right);
         NativeMemory.AlignedFree(product);
+        NativeMemory.AlignedFree(workspace);
         Array.Sort(ratios);
         return ratios[Rounds / 2];
     }
 
-    static double Time<T>(FortranContext context, T* left, int leftColumnStride, T* right, T* product, int rows, int columns, int shared, int repetitions)
+    static double Time<T>(Dracocephalum.Numerics.Kernels.MatrixProductPlan plan, byte* workspace, T* left, int leftColumnStride, T* right, T* product, int rows, int columns, int shared, int repetitions)
         where T : unmanaged, INumber<T>
     {
         var started = Stopwatch.GetTimestamp();
         for (var turn = 0; turn < repetitions; turn++)
         {
-            context.MultiplyMatrices(left, leftColumnStride, right, shared, product, rows, columns, shared);
+            Kernel.MultiplyMatrices(plan, left, leftColumnStride, right, shared, product, rows, columns, shared, workspace);
         }
 
         return Stopwatch.GetElapsedTime(started).TotalMilliseconds;

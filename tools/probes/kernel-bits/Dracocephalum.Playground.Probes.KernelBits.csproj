@@ -10,7 +10,7 @@
   <!-- The library probed is checked out beside this repository by the
        workflow, which says where: tools/probes/run.sh. -->
   <ItemGroup>
-    <ProjectReference Include="$(LibraryRoot)/libraries/core/src/Fortrania.Runtime/Fortrania.Runtime.csproj" />
+    <ProjectReference Include="$(LibraryRoot)/libraries/core/src/Dracocephalum.Numerics/Dracocephalum.Numerics.csproj" />
   </ItemGroup>
 
 </Project>
