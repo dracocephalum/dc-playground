@@ -1,5 +1,5 @@
 {
-  "library": "fortrania/dc-fortrania",
+  "library": "dracocephalum/dc-numerics",
   "library-ref": "main",
   "assembly": "Dracocephalum.Playground.Probes.KernelBits",
   "timeout-minutes": 15,
