@@ -1,5 +1,5 @@
 // What a runner reports of its processor, of what the kernel of
-// fortrania/dc-fortrania plans by or may come to plan by: the widths of
+// dracocephalum/dc-numerics plans by or may come to plan by: the widths of
 // vector the processor has and the platform prefers, its caches, its cores,
 // and the family, model and name a list of processors would be matched by.
 // It reads nothing of the library yet, which is checked out beside it for
