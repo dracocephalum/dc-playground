@@ -20,6 +20,14 @@ on:
         required: false
         type: boolean
         default: false
+      # The runner the steps are taken on. A caller names another where
+      # the code differs by processor or system, and calls this once for
+      # each: agentics/rules/delivery/github.md, "What the workflow does,
+      # and why".
+      runner:
+        required: false
+        type: string
+        default: ubuntu-latest
     outputs:
       packed:
         description: Whether a package was made; false for a repository that packs nothing.
@@ -44,7 +52,7 @@ jobs:
   # job, so the name here only has to say what the calling job's does not.
   build-and-test:
     name: Solutions
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner }}
     outputs:
       packed: ${{ steps.pack.outputs.packed }}
     steps:
