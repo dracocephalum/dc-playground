@@ -33,7 +33,9 @@ One part of `dev.yml` and of `ci.yml` is the repository's: the list under
 below. Each comes as a standalone repository's; a monorepo puts its
 category folders where `src/**` and `test/**` stand, and an entry for a
 file the repository does not have, `NOTICE` where there is no licence, is
-taken out. The rest is used as it is, and builds every solution git tracks.
+taken out. A repository whose code differs by processor or system adds to
+`dev.yml` a job for each other runner, *What the workflow does, and why*
+below. The rest is used as it is, and builds every solution git tracks.
 `ci.yml` deploys from `main`, and a repository whose default branch has
 another name changes that one line, under `on:`. Open a pull request with
 them; `dev` runs on that pull request, and `ci` first runs when it is
@@ -110,6 +112,14 @@ raised again afterwards, and never added unasked.
 - **The runner is Linux.** It is the cheapest, and a build that passes on a
   developer's Windows machine and on a Linux runner has been tried on two
   platforms.
+- **A repository whose code differs by processor or system builds on each.**
+  The shared build takes the runner as an input, `runner`, and is Linux of
+  x64 where none is given. `dev.yml` calls it once more for each other
+  runner, `ubuntu-24.04-arm` for one, a job with a name that says which,
+  `Build and test on Arm`; the
+  job that packs and the job that publishes stay on the first. A second
+  runner is a second check on every change, so it is added for code that
+  is taken there alone, and not to have tried more.
 
 ## It runs for what it builds
 
