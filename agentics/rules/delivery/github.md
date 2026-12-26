@@ -43,7 +43,8 @@ merged. Never push `ci.yml` to the default branch directly, a new
 repository's first push included: that push deploys at once.
 
 A repository may have any number of workflows, one file each, and each
-with a list of its own. These are the ones the toolkit ships.
+with a list of its own. These are the ones the toolkit ships, with one
+that no change starts: *A check that is started by hand* below.
 
 **What is the user's to do**, and to be reminded of when the pipeline is
 added:
@@ -157,6 +158,76 @@ A workflow starts for a change to a path on its list, `paths:` under
 
 The list is checked against the tree by
 [`../scrub.md`](../scrub.md), *A pipeline's trigger list is still true*.
+
+## A check that is started by hand
+
+A check on demand, [`checks-on-demand.md`](checks-on-demand.md), is a
+workflow whose only trigger is `workflow_dispatch`: it is started from the
+host's page or with `gh workflow run`, and by nothing else. That file is
+read first, *A suite that is another's* above all, before one is written
+that fetches anything.
+
+**Not yet verified:** the template below, on any runner; the shared
+build's steps on a Windows or a macOS runner.
+
+- **It has no `paths:` and no other trigger**, so no change starts it and
+  a pull request shows no check of it. The scrub's check of trigger
+  lists passes over it, as it does one that another workflow calls.
+- **It can be started once it is on the default branch.** The host lists
+  no workflow of another branch to start by hand.
+- **Only someone who may write to the repository can start one**, and it
+  runs the code of the branch it is started on.
+- **Its permissions are `contents: read`** and nothing more. One that
+  reads another repository's package adds what *Another repository's
+  pipeline* below says.
+- **An input that names what is fetched is a `choice`**, a list in the
+  file, never text: the file then says everything a run may fetch.
+- **An input never stands in a script.** It is given to a step as an
+  environment variable, so that nothing typed when the run is started is
+  run as a command.
+- **What it uploads is public where the repository is**, and so is its
+  log. It prints names and counts, and no source of a suite that is
+  another's.
+- **Two runs of the same thing cancel the older**; runs of different
+  suites or machines go on together. The `concurrency` group is made of
+  the branch and the inputs, so that the same run on two branches is two
+  runs.
+- **A list has a first option, and the host's page offers it.** An
+  input that is a `choice` is never empty there, whatever the file
+  says; only a run started with `gh workflow run` has to name it.
+
+**`platforms.yml`**, from `agentics/templates/dotnet/`, is the one the
+toolkit ships: the unit tests on a runner chosen when it is started.
+
+- **It calls the shared build**, `build.yml`, as `dev.yml` does, with the
+  runner and with what takes a part of the tests, `test-arguments`, which
+  the test step is given after the solution.
+- **What is typed for `only` is split at blanks and nothing more.** A
+  `*` in it is not matched against file names, as the step sets `set
+  -f`. A quote stays a quote, so an argument with a blank in it cannot
+  be given. On a Windows runner the shell is Git Bash, which rewrites an
+  argument that begins with `/` as a path: a filter written that way,
+  xUnit v3's `--filter-query /...`, arrives changed there. Not yet
+  verified: that `MSYS_NO_PATHCONV=1` in the step's environment stops
+  it.
+- **The part is asked in the test framework's own words**, since the
+  toolkit does not know which a repository has: a filter by class, by
+  name, by trait.
+- **The list of runners is the repository's.** The template names the
+  host's own, of two processors and three systems; a repository takes out
+  what it has no use for.
+- **A machine that is no hosted runner is the repository's to add**, as a
+  job of its own in the same file: one that is emulated, for another byte
+  order, or a container, for another C library. Emulation is many times
+  slower, so such a job is given a part of the tests more often than all.
+- **The shared build's steps are POSIX `sh` on every runner**: it sets
+  `bash` as the shell, which the host's Windows runners have.
+
+The other kinds have no template: what a benchmark, a suite or a corpus
+needs differs too much from one repository to the next. Each is written
+to the same shape: the inputs of
+[`checks-on-demand.md`](checks-on-demand.md), `contents: read`, and the
+rules above.
 
 ## No stored secret
 
