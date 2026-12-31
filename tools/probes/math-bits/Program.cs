@@ -355,6 +355,67 @@ Array.Sort(ofOurPair);
 Array.Sort(ofOurTwo);
 Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"sincos-ours system-one-call:{ofSystemPair[Rounds / 2]:F1} ns ours-one-call:{ofOurPair[Rounds / 2]:F1} ns ours-two-calls:{ofOurTwo[Rounds / 2]:F1} ns ours-to-system:{ofOurPair[Rounds / 2] / ofSystemPair[Rounds / 2]:F2}"));
 
+// The library's sine and cosine against the system's, each called outright
+// and not by way of a delegate, which costs the same whoever is called and
+// so hides a part of what is saved: in turn, round after round.
+var direct = new double[4][];
+for (var which = 0; which < 4; which++)
+{
+    direct[which] = new double[Rounds];
+}
+
+for (var round = -1; round < Rounds; round++)
+{
+    for (var which = 0; which < 4; which++)
+    {
+        var started = Stopwatch.GetTimestamp();
+        switch (which)
+        {
+            case 0:
+                for (var index = 0; index < Count; index++)
+                {
+                    kept += Math.Sin(inputs[index]);
+                }
+
+                break;
+            case 1:
+                for (var index = 0; index < Count; index++)
+                {
+                    kept += Dracocephalum.Numerics.ElementaryFunctions.Sin(inputs[index]);
+                }
+
+                break;
+            case 2:
+                for (var index = 0; index < Count; index++)
+                {
+                    kept += Math.Cos(inputs[index]);
+                }
+
+                break;
+            default:
+                for (var index = 0; index < Count; index++)
+                {
+                    kept += Dracocephalum.Numerics.ElementaryFunctions.Cos(inputs[index]);
+                }
+
+                break;
+        }
+
+        if (round >= 0)
+        {
+            direct[which][round] = Stopwatch.GetElapsedTime(started).TotalNanoseconds / Count;
+        }
+    }
+}
+
+foreach (var times in direct)
+{
+    Array.Sort(times);
+}
+
+Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"direct sin system:{direct[0][Rounds / 2]:F1} ns ours:{direct[1][Rounds / 2]:F1} ns ours-to-system:{direct[1][Rounds / 2] / direct[0][Rounds / 2]:F2}"));
+Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"direct cos system:{direct[2][Rounds / 2]:F1} ns ours:{direct[3][Rounds / 2]:F1} ns ours-to-system:{direct[3][Rounds / 2] / direct[2][Rounds / 2]:F2}"));
+
 GC.KeepAlive(kept);
 Array.Sort(ratios);
 
