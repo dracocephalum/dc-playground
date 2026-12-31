@@ -8,12 +8,18 @@
 // It asks as well whether the platform's call for a sine and a cosine at
 // once gives what the two calls give, and what it is worth; and what the
 // platform's own functions over vectors give, which are no system's.
+// Where a library of functions rounded correctly is beside it, one a
+// third party ported from the CORE-MATH project, each function is held
+// against that too: how many of its values differ and by how many steps,
+// what the library's own bits are, which are to be the same everywhere,
+// and the time of the library's function to the system's.
 // It reads nothing of the machine but what its processor can do, and
 // nothing of the library checked out beside it, which a probe has to name
 // one of.
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
@@ -21,7 +27,7 @@ using System.Runtime.Intrinsics.X86;
 
 const int Count = 50_000;
 
-Console.WriteLine("same probe math-bits 1");
+Console.WriteLine("same probe math-bits 2");
 Console.WriteLine($"system {RuntimeInformation.RuntimeIdentifier} {RuntimeInformation.ProcessArchitecture} {RuntimeInformation.FrameworkDescription}");
 Console.WriteLine($"processor-can fma:{Fma.IsSupported} avx2:{Avx2.IsSupported} avx512:{Avx512F.IsSupported} neon:{AdvSimd.IsSupported}");
 
@@ -79,48 +85,136 @@ Console.WriteLine($"processor-can fma:{Fma.IsSupported} avx2:{Avx2.IsSupported} 
 // value for the first and four for the second, the least significant
 // byte first whatever the machine.
 var label = Environment.GetEnvironmentVariable("RUNNER_LABEL") ?? "local";
+var reference = Reference.Load();
+Console.WriteLine($"reference {reference.Description}");
+var exact = new byte[(ofDouble.Length * Count * 8) + (ofSingle.Length * Count * 4)];
+var timed = new List<(string Name, double[] X, double[] Y, Func<double, double, double> System, Func<double, double, double> Exact)>();
 var bits = new byte[(ofDouble.Length * Count * 8) + (ofSingle.Length * Count * 4)];
 var at = 0;
 var seed = 1UL;
 foreach (var (name, function, take) in ofDouble)
 {
     var values = new Values(seed++);
+    var correct = reference.FindDouble(name);
+    var (xs, ys) = (new double[Count], new double[Count]);
     ulong fingerprint = 14695981039346656037;
+    ulong fingerprintOfExact = 14695981039346656037;
+    var (differing, furthest) = (0, 0UL);
     for (var index = 0; index < Count; index++)
     {
         var (x, y) = take(values);
+        (xs[index], ys[index]) = (x, y);
         var result = BitConverter.DoubleToUInt64Bits(function(x, y));
         BinaryPrimitives.WriteUInt64LittleEndian(bits.AsSpan(at), result);
+        if (correct is not null)
+        {
+            var right = BitConverter.DoubleToUInt64Bits(correct(x, y));
+            BinaryPrimitives.WriteUInt64LittleEndian(exact.AsSpan(at), right);
+            fingerprintOfExact = (fingerprintOfExact ^ right) * 1099511628211;
+            if (right != result)
+            {
+                differing++;
+                furthest = Math.Max(furthest, right > result ? right - result : result - right);
+            }
+        }
+
         at += 8;
         fingerprint = (fingerprint ^ result) * 1099511628211;
     }
 
     Console.WriteLine($"same bits {name} {fingerprint:x16}");
+    if (correct is not null)
+    {
+        Console.WriteLine($"same exact {name} {fingerprintOfExact:x16}");
+        Console.WriteLine($"from-exact {name} differ:{differing} furthest:{furthest}");
+        timed.Add((name, xs, ys, function, correct));
+    }
 }
 
 foreach (var (name, function, take) in ofSingle)
 {
     var values = new Values(seed++);
+    var correct = reference.FindSingle(name);
     ulong fingerprint = 14695981039346656037;
+    ulong fingerprintOfExact = 14695981039346656037;
+    var (differing, furthest) = (0, 0U);
     for (var index = 0; index < Count; index++)
     {
         var (x, y) = take(values);
         var result = BitConverter.SingleToUInt32Bits(function((float)x, (float)y));
         BinaryPrimitives.WriteUInt32LittleEndian(bits.AsSpan(at), result);
+        if (correct is not null)
+        {
+            var right = BitConverter.SingleToUInt32Bits(correct((float)x, (float)y));
+            BinaryPrimitives.WriteUInt32LittleEndian(exact.AsSpan(at), right);
+            fingerprintOfExact = (fingerprintOfExact ^ right) * 1099511628211;
+            if (right != result)
+            {
+                differing++;
+                furthest = Math.Max(furthest, right > result ? right - result : result - right);
+            }
+        }
+
         at += 4;
         fingerprint = (fingerprint ^ result) * 1099511628211;
     }
 
     Console.WriteLine($"same bits {name} {fingerprint:x16}");
+    if (correct is not null)
+    {
+        Console.WriteLine($"same exact {name} {fingerprintOfExact:x16}");
+        Console.WriteLine($"from-exact {name} differ:{differing} furthest:{furthest}");
+    }
 }
 
 File.WriteAllBytes($"bits-{label}.bin", bits);
+if (reference.IsThere)
+{
+    File.WriteAllBytes($"exact-{label}.bin", exact);
+}
+
+// The time of each function rounded correctly to the system's own, both
+// called the same way, in turn, round after round, in this one process.
+foreach (var (name, xs, ys, system, correct) in timed)
+{
+    const int TimedRounds = 9;
+    var (ofSystem, ofExact, ofRatio) = (new double[TimedRounds], new double[TimedRounds], new double[TimedRounds]);
+    var sum = 0.0;
+    for (var round = -1; round < TimedRounds; round++)
+    {
+        var began = Stopwatch.GetTimestamp();
+        for (var index = 0; index < Count; index++)
+        {
+            sum += system(xs[index], ys[index]);
+        }
+
+        var first = Stopwatch.GetElapsedTime(began).TotalNanoseconds / Count;
+        began = Stopwatch.GetTimestamp();
+        for (var index = 0; index < Count; index++)
+        {
+            sum += correct(xs[index], ys[index]);
+        }
+
+        var second = Stopwatch.GetElapsedTime(began).TotalNanoseconds / Count;
+        if (round >= 0)
+        {
+            (ofSystem[round], ofExact[round], ofRatio[round]) = (first, second, second / first);
+        }
+    }
+
+    GC.KeepAlive(sum);
+    Array.Sort(ofSystem);
+    Array.Sort(ofExact);
+    Array.Sort(ofRatio);
+    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"time {name} system:{ofSystem[TimedRounds / 2]:F1} ns exact:{ofExact[TimedRounds / 2]:F1} ns exact-to-system:{ofRatio[TimedRounds / 2]:F2} ({ofRatio[0]:F2} to {ofRatio[TimedRounds - 1]:F2})"));
+}
+
 Console.WriteLine($"functions {string.Join(' ', ofDouble.Select(one => one.Name))} | {string.Join(' ', ofSingle.Select(one => one.Name))}");
 
 // The call for both at once against the two calls: how many of the values
 // differ, which on one machine is to be none, and the time of the one to
 // the two, taken in turn in this one process.
-var differing = 0;
+var apartFromTwo = 0;
 var inputs = new double[Count];
 var source = new Values(99);
 for (var index = 0; index < Count; index++)
@@ -130,11 +224,11 @@ for (var index = 0; index < Count; index++)
     if (BitConverter.DoubleToUInt64Bits(sine) != BitConverter.DoubleToUInt64Bits(Math.Sin(inputs[index]))
         || BitConverter.DoubleToUInt64Bits(cosine) != BitConverter.DoubleToUInt64Bits(Math.Cos(inputs[index])))
     {
-        differing++;
+        apartFromTwo++;
     }
 }
 
-Console.WriteLine($"sincos-differs-from-two-calls {differing.ToString(CultureInfo.InvariantCulture)} of {Count.ToString(CultureInfo.InvariantCulture)}");
+Console.WriteLine($"sincos-differs-from-two-calls {apartFromTwo.ToString(CultureInfo.InvariantCulture)} of {Count.ToString(CultureInfo.InvariantCulture)}");
 
 const int Rounds = 15;
 var ratios = new double[Rounds];
@@ -199,5 +293,71 @@ internal sealed class Values(ulong seed)
         _state ^= _state >> 7;
         _state ^= _state << 17;
         return _state;
+    }
+}
+
+/// <summary>
+/// A library of functions rounded correctly, where one is beside the
+/// probe: found by its file and asked by the names of its functions, so
+/// that the probe is built and run the same where there is none.
+/// </summary>
+internal sealed class Reference
+{
+    private readonly Type[] _types;
+
+    private Reference(Type[] types, string description)
+    {
+        _types = types;
+        Description = description;
+    }
+
+    public string Description { get; }
+
+    public bool IsThere => _types.Length > 0;
+
+    public static Reference Load()
+    {
+        foreach (var file in Directory.GetFiles(AppContext.BaseDirectory, "*CoreMath*.dll"))
+        {
+            var assembly = Assembly.LoadFrom(file);
+            var types = assembly.GetExportedTypes();
+            var name = assembly.GetName();
+            var listed = string.Join(' ', types.Select(type => $"{type.Name}:{type.GetMethods(BindingFlags.Public | BindingFlags.Static).Select(method => method.Name).Distinct().Count()}"));
+            return new Reference(types, $"{name.Name} {name.Version} types {listed}");
+        }
+
+        return new Reference([], "none");
+    }
+
+    public Func<double, double, double>? FindDouble(string name) => Find<double>(name);
+
+    public Func<float, float, float>? FindSingle(string name) => Find<float>(name.TrimEnd('f'));
+
+    // The library's function of a name the probe gives a function: its
+    // first part, with a capital, taking one number or two.
+    private Func<T, T, T>? Find<T>(string name)
+    {
+        var word = name.Split('-') is ["sincos" or "vector", var part] ? part : name.Split('-')[0];
+        if (word == "sqrt")
+        {
+            return null;
+        }
+
+        var wanted = char.ToUpperInvariant(word[0]) + word[1..];
+        foreach (var type in _types)
+        {
+            if (type.GetMethod(wanted, BindingFlags.Public | BindingFlags.Static, [typeof(T), typeof(T)]) is { } two && two.ReturnType == typeof(T))
+            {
+                return two.CreateDelegate<Func<T, T, T>>();
+            }
+
+            if (type.GetMethod(wanted, BindingFlags.Public | BindingFlags.Static, [typeof(T)]) is { } one && one.ReturnType == typeof(T))
+            {
+                var function = one.CreateDelegate<Func<T, T>>();
+                return (x, _) => function(x);
+            }
+        }
+
+        return null;
     }
 }

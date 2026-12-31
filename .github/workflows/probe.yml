@@ -130,7 +130,9 @@ jobs:
         if: always()
         with:
           name: bits-${{ matrix.runner }}
-          path: bits-*.bin
+          path: |
+            bits-*.bin
+            exact-*.bin
           if-no-files-found: ignore
           retention-days: 14
 

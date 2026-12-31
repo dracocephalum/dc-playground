@@ -7,4 +7,12 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
+  <!-- A third party's port of the CORE-MATH project's functions, which are
+       rounded correctly: what the probe holds every other against. Taken
+       on a runner only, and found there by its file: the probe is built
+       and run the same with none. Its version is the probe's own to say. -->
+  <ItemGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <PackageReference Include="AndanteSoft.CoreMathSharp" VersionOverride="1.0.0" />
+  </ItemGroup>
+
 </Project>
