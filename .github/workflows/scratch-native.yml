@@ -1,0 +1,26 @@
+# Tried on this branch only, and never on the default one: the functions
+# of the CORE-MATH project built from their public sources and timed
+# against each system's own, by tools/probes/math-bits/native.
+name: Scratch, native functions
+
+on:
+  push:
+    branches:
+      - 'probe/math-bits'
+
+permissions:
+  contents: read
+
+jobs:
+  race:
+    name: Native functions on ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and time
+        run: bash tools/probes/math-bits/native/race.sh "$RUNNER_TEMP/native"
