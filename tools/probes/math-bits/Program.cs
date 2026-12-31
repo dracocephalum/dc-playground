@@ -165,6 +165,10 @@ foreach (var (name, function, take) in ofDouble)
 
         Console.WriteLine($"ours {name} differs-from-exact:{off}");
         timed.Add((name + "-ours", xs, ys, function, (x, _) => Dracocephalum.Numerics.ElementaryFunctions.Sin(x)));
+        if (name is "sin" or "sin-far")
+        {
+            timed.Add((name + "-as-first-ported", xs, ys, function, (x, _) => Dracocephalum.Numerics.ElementaryFunctions.SinAsFirstPorted(x)));
+        }
     }
 }
 
