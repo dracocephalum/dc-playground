@@ -7,6 +7,10 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="$(LibraryRoot)/libraries/core/src/Dracocephalum.Numerics/Dracocephalum.Numerics.csproj" />
+  </ItemGroup>
+
   <!-- A third party's port of the CORE-MATH project's functions, which are
        rounded correctly: what the probe holds every other against. Taken
        on a runner only, and found there by its file: the probe is built

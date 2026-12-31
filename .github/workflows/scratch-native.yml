@@ -24,3 +24,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build and time
         run: bash tools/probes/math-bits/native/race.sh "$RUNNER_TEMP/native"
+      # The library's sine held against the original on every number of
+      # the original's own list of those hardest to round.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: dracocephalum/dc-numerics
+          ref: 33-sine-rounded-correctly
+          path: library
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: The hardest numbers, by the original and by the library
+        run: |
+          work=$RUNNER_TEMP/native
+          cc -O3 -march=native -I "$work/core-math/src/generic/support" -I "$work/core-math/src/binary64/sin" \
+            tools/probes/math-bits/native/hard.c "$work/core-math/src/binary64/sin/sin.c" -lm -o "$work/hard"
+          "$work/hard" "$work/core-math/src/binary64/sin/sin.wc" "$work/hard-sin.bin"
+          bash tools/probes/build.sh math-bits "$PWD/library"
+          PROBE_HARD="$work/hard-sin.bin" dotnet tools/probes/math-bits/bin/probe/Dracocephalum.Playground.Probes.MathBits.dll

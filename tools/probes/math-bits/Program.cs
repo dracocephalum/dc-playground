@@ -31,6 +31,28 @@ Console.WriteLine("same probe math-bits 2");
 Console.WriteLine($"system {RuntimeInformation.RuntimeIdentifier} {RuntimeInformation.ProcessArchitecture} {RuntimeInformation.FrameworkDescription}");
 Console.WriteLine($"processor-can fma:{Fma.IsSupported} avx2:{Avx2.IsSupported} avx512:{Avx512F.IsSupported} neon:{AdvSimd.IsSupported}");
 
+// Asked only to hold the library's sine against what the original gave
+// of its hardest numbers, each with its sine as their bits in a file.
+if (Environment.GetEnvironmentVariable("PROBE_HARD") is { Length: > 0 } hard)
+{
+    var pairs = File.ReadAllBytes(hard);
+    var (cases, wrong) = (0, 0);
+    for (var offset = 0; offset + 16 <= pairs.Length; offset += 16)
+    {
+        var number = BitConverter.UInt64BitsToDouble(BinaryPrimitives.ReadUInt64LittleEndian(pairs.AsSpan(offset)));
+        var expected = BinaryPrimitives.ReadUInt64LittleEndian(pairs.AsSpan(offset + 8));
+        var given = BitConverter.DoubleToUInt64Bits(Dracocephalum.Numerics.ElementaryFunctions.Sin(number));
+        cases++;
+        if (given != expected && wrong++ < 5)
+        {
+            Console.WriteLine($"hard sin differs at {BitConverter.DoubleToUInt64Bits(number):x16}: {given:x16} where the original gave {expected:x16}");
+        }
+    }
+
+    Console.WriteLine($"hard sin cases:{cases} differ:{wrong}");
+    return wrong == 0 ? 0 : 1;
+}
+
 (string Name, Func<double, double, double> Function, Func<Values, (double X, double Y)> Take)[] ofDouble =
 [
     ("sin", (x, _) => Math.Sin(x), values => (values.Between(-10, 10), 0)),
@@ -128,6 +150,21 @@ foreach (var (name, function, take) in ofDouble)
         Console.WriteLine($"same exact {name} {fingerprintOfExact:x16}");
         Console.WriteLine($"from-exact {name} differ:{differing} furthest:{furthest}");
         timed.Add((name, xs, ys, function, correct));
+    }
+
+    // The library's own sine, which is to be the same bits as the one
+    // rounded correctly, timed against the system's.
+    if (name is "sin" or "sin-far" or "sin-huge")
+    {
+        var off = 0;
+        for (var index = 0; index < Count; index++)
+        {
+            var ours = BitConverter.DoubleToUInt64Bits(Dracocephalum.Numerics.ElementaryFunctions.Sin(xs[index]));
+            off += correct is not null && ours != BitConverter.DoubleToUInt64Bits(correct(xs[index], 0)) ? 1 : 0;
+        }
+
+        Console.WriteLine($"ours {name} differs-from-exact:{off}");
+        timed.Add((name + "-ours", xs, ys, function, (x, _) => Dracocephalum.Numerics.ElementaryFunctions.Sin(x)));
     }
 }
 
