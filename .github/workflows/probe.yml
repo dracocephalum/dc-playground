@@ -132,7 +132,6 @@ jobs:
           name: bits-${{ matrix.runner }}
           path: bits-*.bin
           if-no-files-found: ignore
-          retention-days: 3
           retention-days: 14
 
   # A machine no runner is, emulated by QEMU in a container on one: built
