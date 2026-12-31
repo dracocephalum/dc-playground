@@ -6,6 +6,6 @@
   "optional-runners": ["macos-15", "macos-15-intel"],
   "timeout-minutes": 10,
   "runs": [
-    { "name": "bits", "environment": { "DOTNET_TieredCompilation": "0" } }
+    { "name": "bits", "environment": { "DOTNET_TieredCompilation": "0", "DOTNET_JitDisasm": "Sin SinCos", "DOTNET_JitStdOutFile": "jit-disasm.txt" } }
   ]
 }

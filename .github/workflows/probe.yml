@@ -133,6 +133,7 @@ jobs:
           path: |
             bits-*.bin
             exact-*.bin
+            jit-disasm.txt
           if-no-files-found: ignore
           retention-days: 14
 
