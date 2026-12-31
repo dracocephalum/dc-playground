@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: dracocephalum/dc-numerics
-          ref: 35-trigonometric-tuning
+          ref: main
           path: library
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -45,3 +45,5 @@ jobs:
           done
           bash tools/probes/build.sh math-bits "$PWD/library"
           PROBE_HARD="sin:$work/hard-sin.bin|cos:$work/hard-cos.bin|sincos:$work/hard-sincos.bin" dotnet tools/probes/math-bits/bin/probe/Dracocephalum.Playground.Probes.MathBits.dll
+          echo "same-machine processor $(grep -m1 'model name' /proc/cpuinfo 2> /dev/null | sed 's/.*: //' || true)$(sysctl -n machdep.cpu.brand_string 2> /dev/null || true) $(uname -m)"
+          (cd "$work" && DOTNET_TieredCompilation=0 dotnet "$GITHUB_WORKSPACE/tools/probes/math-bits/bin/probe/Dracocephalum.Playground.Probes.MathBits.dll" | grep '^direct\|^sincos-ours' | sed 's/^/same-machine /')
