@@ -1,14 +1,19 @@
-/* Writes what the CORE-MATH project's sine gives of every number in its
-   own list of those hardest to round, sin.wc: each number and its sine, as
-   their bits, the least significant byte first, for the port to be held
-   against. The list has one number a line, as C writes a double in
-   hexadecimal, with a remark after some. */
+/* Writes what the CORE-MATH project's sine, cosine, or the two at once
+   give of every number in the function's own list of those hardest to
+   round, and of each with the other sign: each number and what it gives,
+   as their bits, the least significant byte first, for the port to be
+   held against. A list has one number a line, as C writes a double in
+   hexadecimal, with a remark after some.
+
+     hard <sin|cos|sincos> <the list> <the file to write> */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 extern double cr_sin (double);
+extern double cr_cos (double);
+extern void cr_sincos (double, double *, double *);
 
 static void put (FILE *out, double value)
 {
@@ -19,10 +24,18 @@ static void put (FILE *out, double value)
   fwrite (bytes, 1, 8, out);
 }
 
+static void one (FILE *out, const char *function, double x)
+{
+  put (out, x);
+  if (!strcmp (function, "sin")) put (out, cr_sin (x));
+  else if (!strcmp (function, "cos")) put (out, cr_cos (x));
+  else { double s, c; cr_sincos (x, &s, &c); put (out, s); put (out, c); }
+}
+
 int main (int argc, char **argv)
 {
-  if (argc != 3) return 2;
-  FILE *in = fopen (argv[1], "r"), *out = fopen (argv[2], "wb");
+  if (argc != 4) return 2;
+  FILE *in = fopen (argv[2], "r"), *out = fopen (argv[3], "wb");
   if (!in || !out) return 1;
   char line[256];
   long count = 0;
@@ -32,13 +45,11 @@ int main (int argc, char **argv)
       char *end;
       double x = strtod (line, &end);
       if (end == line) continue;
-      /* Each number and the one of the other sign, which the list leaves
-         to the function's symmetry. */
-      put (out, x); put (out, cr_sin (x));
-      put (out, -x); put (out, cr_sin (-x));
+      one (out, argv[1], x);
+      one (out, argv[1], -x);
       count += 2;
     }
   fclose (out);
-  printf ("native hard sin cases:%ld\n", count);
+  printf ("native hard %s cases:%ld\n", argv[1], count);
   return 0;
 }

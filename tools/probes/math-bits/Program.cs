@@ -31,26 +31,47 @@ Console.WriteLine("same probe math-bits 2");
 Console.WriteLine($"system {RuntimeInformation.RuntimeIdentifier} {RuntimeInformation.ProcessArchitecture} {RuntimeInformation.FrameworkDescription}");
 Console.WriteLine($"processor-can fma:{Fma.IsSupported} avx2:{Avx2.IsSupported} avx512:{Avx512F.IsSupported} neon:{AdvSimd.IsSupported}");
 
-// Asked only to hold the library's sine against what the original gave
-// of its hardest numbers, each with its sine as their bits in a file.
+// Asked only to hold the library's functions against what the originals
+// gave of their hardest numbers: for each function named, a file of each
+// number and what it gave, as their bits.
 if (Environment.GetEnvironmentVariable("PROBE_HARD") is { Length: > 0 } hard)
 {
-    var pairs = File.ReadAllBytes(hard);
-    var (cases, wrong) = (0, 0);
-    for (var offset = 0; offset + 16 <= pairs.Length; offset += 16)
+    var isAllRight = true;
+    foreach (var entry in hard.Split('|', StringSplitOptions.RemoveEmptyEntries))
     {
-        var number = BitConverter.UInt64BitsToDouble(BinaryPrimitives.ReadUInt64LittleEndian(pairs.AsSpan(offset)));
-        var expected = BinaryPrimitives.ReadUInt64LittleEndian(pairs.AsSpan(offset + 8));
-        var given = BitConverter.DoubleToUInt64Bits(Dracocephalum.Numerics.ElementaryFunctions.Sin(number));
-        cases++;
-        if (given != expected && wrong++ < 5)
+        var (function, file) = (entry[..entry.IndexOf(':')], entry[(entry.IndexOf(':') + 1)..]);
+        var pairs = File.ReadAllBytes(file);
+        var width = function == "sincos" ? 24 : 16;
+        var (cases, wrong) = (0, 0);
+        for (var offset = 0; offset + width <= pairs.Length; offset += width)
         {
-            Console.WriteLine($"hard sin differs at {BitConverter.DoubleToUInt64Bits(number):x16}: {given:x16} where the original gave {expected:x16}");
+            var number = BitConverter.UInt64BitsToDouble(BinaryPrimitives.ReadUInt64LittleEndian(pairs.AsSpan(offset)));
+            var expected = BinaryPrimitives.ReadUInt64LittleEndian(pairs.AsSpan(offset + 8));
+            bool isSame;
+            if (function == "sincos")
+            {
+                var (sine, cosine) = Dracocephalum.Numerics.ElementaryFunctions.SinCos(number);
+                isSame = BitConverter.DoubleToUInt64Bits(sine) == expected
+                    && BitConverter.DoubleToUInt64Bits(cosine) == BinaryPrimitives.ReadUInt64LittleEndian(pairs.AsSpan(offset + 16));
+            }
+            else
+            {
+                var given = function == "sin" ? Dracocephalum.Numerics.ElementaryFunctions.Sin(number) : Dracocephalum.Numerics.ElementaryFunctions.Cos(number);
+                isSame = BitConverter.DoubleToUInt64Bits(given) == expected;
+            }
+
+            cases++;
+            if (!isSame && wrong++ < 5)
+            {
+                Console.WriteLine($"hard {function} differs at {BitConverter.DoubleToUInt64Bits(number):x16}");
+            }
         }
+
+        Console.WriteLine($"hard {function} cases:{cases} differ:{wrong}");
+        isAllRight &= wrong == 0;
     }
 
-    Console.WriteLine($"hard sin cases:{cases} differ:{wrong}");
-    return wrong == 0 ? 0 : 1;
+    return isAllRight ? 0 : 1;
 }
 
 (string Name, Func<double, double, double> Function, Func<Values, (double X, double Y)> Take)[] ofDouble =
@@ -152,23 +173,19 @@ foreach (var (name, function, take) in ofDouble)
         timed.Add((name, xs, ys, function, correct));
     }
 
-    // The library's own sine, which is to be the same bits as the one
-    // rounded correctly, timed against the system's.
-    if (name is "sin" or "sin-far" or "sin-huge")
+    // The library's own sine and cosine, which are to be the same bits as
+    // those rounded correctly, timed against the system's.
+    if (name is "sin" or "sin-far" or "sin-huge" or "cos" or "cos-far")
     {
+        Func<double, double> ours = name.StartsWith("sin", StringComparison.Ordinal) ? Dracocephalum.Numerics.ElementaryFunctions.Sin : Dracocephalum.Numerics.ElementaryFunctions.Cos;
         var off = 0;
         for (var index = 0; index < Count; index++)
         {
-            var ours = BitConverter.DoubleToUInt64Bits(Dracocephalum.Numerics.ElementaryFunctions.Sin(xs[index]));
-            off += correct is not null && ours != BitConverter.DoubleToUInt64Bits(correct(xs[index], 0)) ? 1 : 0;
+            off += correct is not null && BitConverter.DoubleToUInt64Bits(ours(xs[index])) != BitConverter.DoubleToUInt64Bits(correct(xs[index], 0)) ? 1 : 0;
         }
 
         Console.WriteLine($"ours {name} differs-from-exact:{off}");
-        timed.Add((name + "-ours", xs, ys, function, (x, _) => Dracocephalum.Numerics.ElementaryFunctions.Sin(x)));
-        if (name is "sin" or "sin-far")
-        {
-            timed.Add((name + "-as-first-ported", xs, ys, function, (x, _) => Dracocephalum.Numerics.ElementaryFunctions.SinAsFirstPorted(x)));
-        }
+        timed.Add((name + "-ours", xs, ys, function, (x, _) => ours(x)));
     }
 }
 
@@ -299,8 +316,48 @@ for (var round = -1; round < Rounds; round++)
     }
 }
 
+// The library's call for both at once against the system's, and against
+// the library's two calls: in turn, round after round.
+var (ofSystemPair, ofOurPair, ofOurTwo) = (new double[Rounds], new double[Rounds], new double[Rounds]);
+for (var round = -1; round < Rounds; round++)
+{
+    var started = Stopwatch.GetTimestamp();
+    for (var index = 0; index < Count; index++)
+    {
+        var (sine, cosine) = Math.SinCos(inputs[index]);
+        kept += sine + cosine;
+    }
+
+    var system = Stopwatch.GetElapsedTime(started).TotalNanoseconds / Count;
+    started = Stopwatch.GetTimestamp();
+    for (var index = 0; index < Count; index++)
+    {
+        var (sine, cosine) = Dracocephalum.Numerics.ElementaryFunctions.SinCos(inputs[index]);
+        kept += sine + cosine;
+    }
+
+    var pair = Stopwatch.GetElapsedTime(started).TotalNanoseconds / Count;
+    started = Stopwatch.GetTimestamp();
+    for (var index = 0; index < Count; index++)
+    {
+        kept += Dracocephalum.Numerics.ElementaryFunctions.Sin(inputs[index]) + Dracocephalum.Numerics.ElementaryFunctions.Cos(inputs[index]);
+    }
+
+    var two = Stopwatch.GetElapsedTime(started).TotalNanoseconds / Count;
+    if (round >= 0)
+    {
+        (ofSystemPair[round], ofOurPair[round], ofOurTwo[round]) = (system, pair, two);
+    }
+}
+
+Array.Sort(ofSystemPair);
+Array.Sort(ofOurPair);
+Array.Sort(ofOurTwo);
+Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"sincos-ours system-one-call:{ofSystemPair[Rounds / 2]:F1} ns ours-one-call:{ofOurPair[Rounds / 2]:F1} ns ours-two-calls:{ofOurTwo[Rounds / 2]:F1} ns ours-to-system:{ofOurPair[Rounds / 2] / ofSystemPair[Rounds / 2]:F2}"));
+
 GC.KeepAlive(kept);
 Array.Sort(ratios);
+
 Array.Sort(together);
 Array.Sort(apart);
 Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"sincos-time two-calls:{apart[Rounds / 2]:F1} ns one-call:{together[Rounds / 2]:F1} ns one-to-two:{ratios[Rounds / 2]:F2} ({ratios[0]:F2} to {ratios[Rounds - 1]:F2})"));

@@ -37,8 +37,11 @@ jobs:
       - name: The hardest numbers, by the original and by the library
         run: |
           work=$RUNNER_TEMP/native
-          cc -O3 -march=native -I "$work/core-math/src/generic/support" -I "$work/core-math/src/binary64/sin" \
-            tools/probes/math-bits/native/hard.c "$work/core-math/src/binary64/sin/sin.c" -lm -o "$work/hard"
-          "$work/hard" "$work/core-math/src/binary64/sin/sin.wc" "$work/hard-sin.bin"
+          source=$work/core-math/src/binary64
+          cc -O3 -march=native -I "$work/core-math/src/generic/support" tools/probes/math-bits/native/hard.c \
+            "$source/sin/sin.c" "$source/cos/cos.c" "$source/sincos/sincos.c" -lm -o "$work/hard"
+          for function in sin cos sincos; do
+            "$work/hard" "$function" "$source/$function/$function.wc" "$work/hard-$function.bin"
+          done
           bash tools/probes/build.sh math-bits "$PWD/library"
-          PROBE_HARD="$work/hard-sin.bin" dotnet tools/probes/math-bits/bin/probe/Dracocephalum.Playground.Probes.MathBits.dll
+          PROBE_HARD="sin:$work/hard-sin.bin|cos:$work/hard-cos.bin|sincos:$work/hard-sincos.bin" dotnet tools/probes/math-bits/bin/probe/Dracocephalum.Playground.Probes.MathBits.dll
