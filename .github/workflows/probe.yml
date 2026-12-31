@@ -111,11 +111,28 @@ jobs:
           RUNNER_LABEL: ${{ matrix.runner }}
           LIBRARY: ${{ needs.plan.outputs.library != '' && format('{0}/library', github.workspace) || '' }}
         run: bash playground/tools/probes/run.sh "$PROBE" "result-$RUNNER_LABEL.txt" "$LIBRARY"
+      # Tried on this branch for one probe: a probe that has such a script
+      # is run again by it in places a runner has to be made to have, and
+      # what a probe writes beside its lines is kept with them.
+      - name: Run the probe elsewhere on the runner
+        if: hashFiles(format('playground/tools/probes/{0}/elsewhere.sh', needs.plan.outputs.probe)) != ''
+        shell: bash
+        env:
+          PROBE: ${{ needs.plan.outputs.probe }}
+          RUNNER_LABEL: ${{ matrix.runner }}
+        run: bash "playground/tools/probes/$PROBE/elsewhere.sh" "$PWD/result-$RUNNER_LABEL.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: result-${{ matrix.runner }}
           path: result-${{ matrix.runner }}.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: bits-${{ matrix.runner }}
+          path: bits-*.bin
+          if-no-files-found: ignore
+          retention-days: 3
           retention-days: 14
 
   # A machine no runner is, emulated by QEMU in a container on one: built
