@@ -1,0 +1,11 @@
+{
+  "library": "dracocephalum/dc-numerics",
+  "library-ref": "main",
+  "assembly": "Dracocephalum.Playground.Probes.FirstCalls",
+  "runners": ["ubuntu-24.04", "ubuntu-24.04-arm", "windows-2025", "windows-11-arm"],
+  "timeout-minutes": 10,
+  "runs": [
+    { "name": "never-promoted", "environment": { "DOTNET_TC_CallCountingDelayMs": "3600000" } },
+    { "name": "as-it-comes" }
+  ]
+}
